@@ -217,6 +217,7 @@ let lastEvidence = { posture: "unknown", source: "none", released: false };
 const poseEvidence = new PoseEvidence();
 const motionFilter = new MotionStabilityFilter(300);
 let matStartedAt = 0;
+let motionClearFrames = 0;
 let calibrationPitch = null;
 let calibrationRoll = null;
 let lastPoseTime = 0;
@@ -753,8 +754,9 @@ async function start() {
 
 function activateMatTracking(message = "Floor mat tracking active. Pray naturally — tracking starts now.") {
   calibration = { ...DEFAULT_MAT_CALIBRATION, matAutoStart: true };
-  calibrationPitch = devicePitch;
-  calibrationRoll = deviceRoll;
+  // Anchor phone angle only after the user finishes setting it down on the mat.
+  calibrationPitch = null;
+  calibrationRoll = null;
   calibrating = false;
   calibrationSince = null;
   baseline = null;
@@ -816,17 +818,24 @@ function loop(time) {
       if (points) poseFrames++;
       else noPoseFrames++;
       const sensorData = getSensorData(time);
-      if (calibration && !calibrating) {
+      const inMatStartupSettle = Boolean(calibration?.matAutoStart) && (time - matStartedAt < 2000);
+      if (inMatStartupSettle) {
+        // Re-anchor flat orientation while user sets the phone onto the mat after tapping Start.
+        motionFilter.reset();
+        if (Number.isFinite(devicePitch)) calibrationPitch = devicePitch;
+        if (Number.isFinite(deviceRoll)) calibrationRoll = deviceRoll;
+      } else if (calibration && !calibrating) {
         if (calibrationPitch === null && Number.isFinite(devicePitch)) calibrationPitch = devicePitch;
         if (calibrationRoll === null && Number.isFinite(deviceRoll)) calibrationRoll = deviceRoll;
       }
-      const changedAngle = calibration && Number.isFinite(calibrationPitch) && Number.isFinite(devicePitch) &&
+      const changedAngle = !inMatStartupSettle && calibration && Number.isFinite(calibrationPitch) && Number.isFinite(devicePitch) &&
         (Math.abs(devicePitch - calibrationPitch) > 15 ||
           (Number.isFinite(deviceRoll) && Number.isFinite(calibrationRoll) && Math.abs(deviceRoll - calibrationRoll) > 15));
-      if (motionFilter.isSustainedMotion(sensorData, changedAngle, time)) {
+      if (!inMatStartupSettle && motionFilter.isSustainedMotion(sensorData, changedAngle, time)) {
         resetEvidence();
         calibrationSince = null;
         baseline = null;
+        motionClearFrames = 0;
         if (!calibrating) {
           calibration = null;
           pauseForInterruption("Phone moved. Recalibrate before continuing; completed estimates are kept.");
@@ -914,6 +923,23 @@ function loop(time) {
           render();
         }
       } else if (counter.paused && !counter.complete &&
+                 counter.reason === "Phone moved. Recalibrate before continuing; completed estimates are kept." &&
+                 $("placement")?.value === "mat") {
+        // Auto-resume Mat tracking once the phone stays still again for >= 1.0s
+        if (!motionFilter.isSustainedMotion(sensorData, false, time)) {
+          motionClearFrames++;
+          if (motionClearFrames >= 10) {
+            motionClearFrames = 0;
+            activateMatTracking("Phone settled. Mat tracking resumed; completed estimates kept.");
+            calibrationPitch = devicePitch;
+            calibrationRoll = deviceRoll;
+            render();
+          }
+        } else {
+          motionClearFrames = 0;
+        }
+        recordTransition(time, "unknown");
+      } else if (counter.paused && !counter.complete &&
                  counter.reason === "Multiple people detected. Only one person should be in camera view." &&
                  calibration) {
         if (isMultiple) multiplePersonFrames++;
@@ -952,7 +978,7 @@ function loop(time) {
           multipleFrames = 0;
         }
         if (points) lastPoseTime = time;
-        const settled = calibration?.mode === "mat" ? (time - matStartedAt >= 1000) : true;
+        const settled = calibration?.mode === "mat" ? (time - matStartedAt >= 2000) : true;
         lastEvidence = poseEvidence.observe(points, calibration, {
           ...sensorData,
           luminance,

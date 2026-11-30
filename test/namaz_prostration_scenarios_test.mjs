@@ -913,8 +913,8 @@ test("Regression: Flat-on-Mat 2-rakat prayer completes without standing in frame
     }
   };
 
-  // Establish bright ceiling baseline for 1.5s while out of frame in Qiyam
-  step(null, { luminance: 150 }, 1500);
+  // Establish bright ceiling baseline for 2.1s while out of frame in Qiyam
+  step(null, { luminance: 150 }, 2100);
   // Stay out of frame in Qiyam for 20s
   step(null, { luminance: 150 }, 20000);
   assert.equal(counter.paused, false);
@@ -923,16 +923,16 @@ test("Regression: Flat-on-Mat 2-rakat prayer completes without standing in frame
   for (let rakat = 0; rakat < 2; rakat++) {
     // Wait >1.5s on Rakat 2 exit cooldown before next prostration
     if (rakat > 0) step(null, { luminance: 150 }, 1600);
-    // Sajdah 1 (head covers flat camera -> luminance drops)
-    step(null, { luminance: 25 }, 800);
+    // Sajdah 1 (head covers flat camera -> luminance drops deeply, held >= 700ms)
+    step(null, { luminance: 25 }, 900);
     assert.equal(counter.sajdahs, 1);
-    // Rise to Jalsah (luminance brightens -> released)
-    step(null, { luminance: 150 }, 600);
-    // Sajdah 2 (luminance drops again)
-    step(null, { luminance: 25 }, 800);
+    // Rise to Jalsah (luminance brightens -> released, held >= 450ms)
+    step(null, { luminance: 150 }, 800);
+    // Sajdah 2 (luminance drops deeply again, held >= 700ms)
+    step(null, { luminance: 25 }, 900);
     assert.equal(counter.sajdahs, 2);
     // Rise for Tashahhud / standing out of frame (luminance brightens)
-    step(null, { luminance: 150 }, 600);
+    step(null, { luminance: 150 }, 800);
   }
 
   assert.equal(counter.rakats.length, 2);

@@ -73,11 +73,12 @@ export class RollingLuminanceBaseline {
       this.baseline = luminance;
     }
 
-    const hasLitBaseline = this.baseline >= 45;
+    const hasLitBaseline = this.baseline >= 55;
     if (!this.occluded) {
+      // Require deep overhead cover (not a casual waist-height leaning/Ruku shadow)
       const sharpDrop = hasLitBaseline &&
-        luminance <= this.baseline * 0.45 &&
-        (this.baseline - luminance) >= 30;
+        luminance <= Math.min(45, this.baseline * 0.28) &&
+        (this.baseline - luminance) >= 45;
       if (sharpDrop) {
         this.occluded = true;
         this.occludedSince = time;

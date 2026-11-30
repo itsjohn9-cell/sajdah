@@ -240,36 +240,42 @@ test("matMode counter never pauses on 30s+ out-of-frame Qiyam and enforces 600ms
   }
   assert.equal(c.paused, false);
 
-  // Sajdah 1 via overhead occlusion -> 400ms dwell completes at 35900
+  // Sajdah 1 via overhead occlusion -> 700ms dwell completes at 36200
   c.observe("sajdah", 35500, { source: "occlusion" });
-  c.observe("sajdah", 35900, { source: "occlusion" });
+  c.observe("sajdah", 36199, { source: "occlusion" });
+  assert.equal(c.sajdahs, 0);
+  c.observe("sajdah", 36200, { source: "occlusion" });
   assert.equal(c.sajdahs, 1);
   assert.equal(c.phase, "between");
 
-  // Rapid brightening release -> 200ms dwell completes at 36200
-  c.observe("unknown", 36000, { source: "occlusion", released: true });
-  c.observe("unknown", 36200, { source: "occlusion", released: true });
+  // Rapid brightening release -> 450ms Mat separator dwell completes at 36750 (200ms flicker rejected!)
+  c.observe("unknown", 36300, { source: "occlusion", released: true });
+  c.observe("unknown", 36550, { source: "occlusion", released: true });
+  assert.equal(c.phase, "between");
+  c.observe("unknown", 36750, { source: "occlusion", released: true });
   assert.equal(c.phase, "secondSajdah");
 
-  // 600ms cooldown from sajdah1 completion (35900): rejected at 36400, accepted once >= 36500
-  c.observe("sajdah", 36250, { source: "occlusion" });
-  c.observe("sajdah", 36450, { source: "occlusion" });
+  // 1200ms cooldown from sajdah1 completion (36200): rejected at 37300, accepted once >= 37400
+  c.observe("sajdah", 36800, { source: "occlusion" });
+  c.observe("sajdah", 37300, { source: "occlusion" });
   assert.equal(c.sajdahs, 1);
-  c.observe("sajdah", 36650, { source: "occlusion" });
+  c.observe("sajdah", 37500, { source: "occlusion" });
+  c.observe("sajdah", 38200, { source: "occlusion" });
   assert.equal(c.sajdahs, 2);
   assert.equal(c.phase, "exit");
 
-  // Exit completes Rakat 1 at 36900
-  c.observe("sitting", 36700);
-  c.observe("sitting", 36900);
+  // Exit completes Rakat 1 at 38700 (450ms separator dwell)
+  c.observe("sitting", 38250);
+  c.observe("sitting", 38700);
   assert.equal(c.rakats.length, 1);
   assert.equal(c.phase, "bow");
 
-  // 1500ms cooldown after exit (36900): adjustment within 1500ms does not trigger Rakat 2 sajdah 1
-  c.observe("sajdah", 37100, { source: "occlusion" });
-  c.observe("sajdah", 38000, { source: "occlusion" });
+  // 1500ms cooldown after exit (38700): adjustment within 1500ms does not trigger Rakat 2 sajdah 1
+  c.observe("sajdah", 38900, { source: "occlusion" });
+  c.observe("sajdah", 40100, { source: "occlusion" });
   assert.equal(c.sajdahs, 0);
-  // Once held past 36900 + 1500 = 38400, valid Sajdah 1 commits
-  c.observe("sajdah", 38500, { source: "occlusion" });
+  // Once held past 38700 + 1500 = 40200, fresh occlusion dwell commits at 40900
+  c.observe("sajdah", 40200, { source: "occlusion" });
+  c.observe("sajdah", 40900, { source: "occlusion" });
   assert.equal(c.sajdahs, 1);
 });

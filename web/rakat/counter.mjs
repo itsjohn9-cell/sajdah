@@ -27,6 +27,7 @@ export class RakatCounter {
     this.reason = "";
     this.lastTime = null;
     this.lastSajdahTime = null;
+    this.lastSeparatorTime = null;
     this.lastCycleCompleteTime = null;
     this.observed = {};
     this.sources = new Set();
@@ -59,7 +60,14 @@ export class RakatCounter {
       }
       return;
     }
-    const dwell = this.adaptive ? (posture === "sajdah" ? 400 : 200) : 600;
+    const isMatSeparator = this.matMode &&
+      (this.phase === "between" || this.phase === "exit") &&
+      (candidate === "sitting" || candidate === "standing" || candidate === "released");
+    const dwell = this.adaptive
+      ? (posture === "sajdah"
+          ? (evidence.source === "occlusion" ? 700 : 400)
+          : (isMatSeparator ? 450 : 200))
+      : 600;
     if (time - this.since < dwell || this.lastStable === candidate) return;
 
     const sajdah1InCooldown = this.matMode &&
@@ -67,8 +75,12 @@ export class RakatCounter {
       this.lastCycleCompleteTime !== null && time - this.lastCycleCompleteTime < 1500;
     const sajdah2InCooldown = this.adaptive &&
       this.phase === "secondSajdah" &&
-      this.lastSajdahTime !== null && time - this.lastSajdahTime < 600;
-    if (candidate === "sajdah" && (sajdah1InCooldown || sajdah2InCooldown)) return;
+      ((this.lastSajdahTime !== null && time - this.lastSajdahTime < (this.matMode ? 1200 : 600)) ||
+       (this.matMode && this.lastSeparatorTime !== null && time - this.lastSeparatorTime < 600));
+    if (candidate === "sajdah" && (sajdah1InCooldown || sajdah2InCooldown)) {
+      this.since = time;
+      return;
+    }
 
     this.lastStable = candidate;
 
@@ -119,6 +131,7 @@ export class RakatCounter {
           if (posture === "sitting" || posture === "standing" || candidate === "released") {
             this.observed.jalsah = posture === "sitting" && cameraObserved;
             if (candidate === "released") this.sources.add(evidence.source === "occlusion" ? "occlusion" : "proximity");
+            this.lastSeparatorTime = time;
             this.phase = "secondSajdah";
           }
           break;
@@ -147,6 +160,7 @@ export class RakatCounter {
             this.hasStood = this.matMode || posture === "standing";
             this.phase = (this.matMode || posture === "standing") ? "bow" : "standing";
             this.lastCycleCompleteTime = time;
+            this.lastSeparatorTime = null;
             this.observed = posture === "standing" ? { qiyam: cameraObserved } : {};
             this.sources.clear();
           }
@@ -210,6 +224,7 @@ export class RakatCounter {
     this.lastTime = null;
     this.since = 0;
     this.lastSajdahTime = null;
+    this.lastSeparatorTime = null;
     this.lastCycleCompleteTime = null;
     this.hasStood = this.matMode;
     this.observed = {};

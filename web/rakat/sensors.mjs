@@ -92,11 +92,15 @@ export class PoseEvidence {
       this.lastBaseline = lumResult.baseline;
     }
 
-    const hasLitCamera = lumResult !== null && this.lastBaseline !== null && this.lastBaseline >= 45;
-    const posture = classifyPose(points, calibration, {
+    const hasLitCamera = lumResult !== null && this.lastBaseline !== null && this.lastBaseline >= 55;
+    let posture = classifyPose(points, calibration, {
       allowPartial: true,
       allowHeadCloseup: mat && settled && hasLitCamera,
     });
+    // Prevent initial phone placement down on mat from triggering visual Sajdah before settling
+    if (mat && !settled && posture === "sajdah") {
+      posture = "unknown";
+    }
     const recent = this.lastVisualTime !== null && time - this.lastVisualTime <= 1500;
     const approaching = ["bow", "sitting", "sajdah"].includes(this.lastVisualPosture);
     if (posture !== "unknown") {

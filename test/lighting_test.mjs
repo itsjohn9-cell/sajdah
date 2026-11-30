@@ -47,8 +47,11 @@ test("RollingLuminanceBaseline detects overhead occlusion drop and brightening r
   }
   assert.ok(baseline.baseline >= 135);
 
-  // Overhead head/torso lowers over phone: sharp drop <= 45% and >= 30 delta
-  const drop = baseline.observe(45, 1000);
+  // Casual waist-height Ruku shadow (~55% luminance left) must NOT trigger occlusion
+  assert.equal(baseline.observe(70, 800).occluded, false);
+
+  // Overhead head/torso lowers close over phone: deep drop <= 28% and <= 45 luminance
+  const drop = baseline.observe(30, 1000);
   assert.equal(drop.occluded, true);
   assert.equal(drop.brightened, false);
 

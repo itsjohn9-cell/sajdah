@@ -511,7 +511,7 @@ async function matApp(options = {}) {
   await app.click("start");
   assert.match(app.element("session-state").textContent, /Tracking active/);
   const drive = driver(app);
-  drive.hold("unknown", 1100);
+  drive.hold("unknown", 2000);
   return { app, drive };
 }
 
@@ -523,10 +523,13 @@ test("live camera path counts fast 2/3/4-rakat sequences and exposes observed ph
     app.element("placement").value = "mat";
     await app.click("start");
     const drive = driver(app);
+    drive.hold("unknown", 2000);
     for (let rakat = 0; rakat < target; rakat++) {
-      for (const posture of ["standing", "bow", "standing", "sajdah", "sitting", "sajdah"]) {
+      for (const posture of ["standing", "bow", "standing", "sajdah"]) {
         drive.hold(posture);
       }
+      drive.hold("sitting", 700);
+      drive.hold("sajdah", 700);
       drive.hold("sitting", 1500);
     }
     const result = app.module.namespace.getLocalDiagnostics();
@@ -548,11 +551,11 @@ test("native proximity supports long occlusion and fast release without falsely 
   drive.hold("unknown", 8000);
   assert.equal(app.module.namespace.feedbackSnapshot().detectedSajdahs, 1);
   sensors.proximityDistance = 5;
-  drive.hold("unknown");
+  drive.hold("unknown", 700);
   sensors.proximityDistance = 0;
-  drive.hold("unknown", 400);
+  drive.hold("unknown", 700);
   sensors.proximityDistance = 5;
-  drive.hold("unknown");
+  drive.hold("unknown", 500);
   const result = app.module.namespace.getLocalDiagnostics().rakats[0];
   assert.ok(result);
   assert.equal(result.quality, "sajdah-pair");
@@ -590,7 +593,9 @@ test("black camera frames during a low phase never manufacture sajdah 2 in mat m
 
 test("Stop keeps second-sajdah partials without adding a completed estimate", async () => {
   const { app, drive } = await matApp();
-  for (const posture of ["sajdah", "sitting", "sajdah"]) drive.hold(posture);
+  drive.hold("sajdah");
+  drive.hold("sitting", 700);
+  drive.hold("sajdah", 700);
   app.click("stop");
   assert.equal(app.module.namespace.feedbackSnapshot().detectedRakat, 0);
   assert.equal(app.module.namespace.feedbackSnapshot().detectedSajdahs, 2);
@@ -714,20 +719,20 @@ test("Mat placement immediately activates floor tracking on start without standi
   assert.equal(app.module.namespace.feedbackSnapshot().detectedSajdahs, 0);
   assert.equal(app.element("hud-phase").textContent, "bow");
 
-  // 1st Sajdah via overhead luminance drop + release via brightening
+  // 1st Sajdah via overhead luminance drop (>=700ms dwell) + release via brightening (>=450ms)
   app.setPixels(30);
-  drive.hold("unknown", 600);
+  drive.hold("unknown", 900);
   assert.equal(app.module.namespace.feedbackSnapshot().detectedSajdahs, 1);
   assert.match(app.element("hud-sensor").textContent, /src:occlusion/);
   app.setPixels(140);
-  drive.hold("unknown", 500);
+  drive.hold("unknown", 700);
 
-  // 2nd Sajdah + release completes Rakat 1
+  // 2nd Sajdah (>=700ms) + release (>=450ms) completes Rakat 1
   app.setPixels(25);
-  drive.hold("unknown", 600);
+  drive.hold("unknown", 900);
   assert.equal(app.module.namespace.feedbackSnapshot().detectedSajdahs, 2);
   app.setPixels(140);
-  drive.hold("unknown", 500);
+  drive.hold("unknown", 700);
   assert.equal(app.module.namespace.feedbackSnapshot().detectedRakat, 1);
 
   // Done / Report Issue stops camera and opens unified review panel
@@ -735,6 +740,71 @@ test("Mat placement immediately activates floor tracking on start without standi
   assert.equal(app.element("feedback-section").open, true);
   assert.match(app.element("review-comparison").textContent, /1 rakat\(s\)/);
   assert.ok(app.tracks.every(track => track.ended));
+});
+
+test("Regression Nov 30 (f7eb820a): placing phone from hand onto mat never triggers Phone moved pause or premature Sajdah 1", async () => {
+  const sensors = {
+    orientationAvailable: true, pitch: 45, roll: 0,
+    accelerationAvailable: true, acceleration: 0, gyroscopeAvailable: true, rotationRate: 0,
+  };
+  const app = await harness({ nativeSensors: sensors });
+  app.element("placement").value = "mat";
+  app.setPixels(140);
+  await app.click("start");
+
+  // During 0..1.5s, user tilts phone from 45deg -> 0deg while leaning over lens ("sajdah" visual)
+  const drive = driver(app);
+  drive.hold("sajdah", 500);
+  sensors.pitch = 0;
+  sensors.acceleration = 3.2;
+  drive.hold("sajdah", 500);
+  sensors.acceleration = 0;
+  drive.hold("sitting", 900);
+
+  // Must remain active (not paused on Phone moved) and 0 sajdahs counted prematurely
+  assert.match(app.element("session-state").textContent, /Tracking active/);
+  assert.equal(app.module.namespace.feedbackSnapshot().detectedSajdahs, 0);
+
+  // Worshipper actually prays 2 rakats on the settled phone
+  for (let r = 0; r < 2; r++) {
+    drive.hold("sajdah", 500);
+    drive.hold("sitting", 600);
+    drive.hold("sajdah", 700);
+    drive.hold("sitting", 1600);
+  }
+  assert.equal(app.module.namespace.feedbackSnapshot().detectedRakat, 2);
+});
+
+test("Regression Nov 30 (fb0a0e6a): Ruku shadow and brief 200ms prostration flicker never double-count 1 actual Rakat", async () => {
+  const app = await harness();
+  app.element("placement").value = "mat";
+  app.setPixels(140);
+  await app.click("start");
+  const drive = driver(app);
+  drive.hold("unknown", 2100);
+
+  // Waist-height Ruku casts moderate shadow (~70 lum vs 140 base) -> must NOT count Sajdah
+  app.setPixels(70);
+  drive.hold("unknown", 800);
+  assert.equal(app.module.namespace.feedbackSnapshot().detectedSajdahs, 0);
+  app.setPixels(140);
+  drive.hold("standing", 400);
+
+  // Actual Sajdah 1
+  drive.hold("sajdah", 700);
+  assert.equal(app.module.namespace.feedbackSnapshot().detectedSajdahs, 1);
+
+  // Jalsah (sitting >= 450ms)
+  drive.hold("sitting", 600);
+
+  // Actual Sajdah 2 with brief 200ms sitting wobble mid-prostration -> stays 1 Sajdah 2, counts exact 1 Rakat
+  drive.hold("sajdah", 700);
+  drive.hold("sitting", 200);
+  drive.hold("sajdah", 500);
+  assert.equal(app.module.namespace.feedbackSnapshot().detectedRakat, 0);
+  drive.hold("sitting", 600);
+  assert.equal(app.module.namespace.feedbackSnapshot().detectedRakat, 1);
+  assert.ok(!app.tracks.every(t => t.ended));
 });
 
 test("Auto placement allows Start on Mat manual override during setup", async () => {
