@@ -31,6 +31,7 @@ export class RakatCounter {
     this.lastCycleCompleteTime = null;
     this.observed = {};
     this.sources = new Set();
+    this.pendingSajdah = null;
   }
 
   get complete() { return this.rakats.length === this.target; }
@@ -49,9 +50,31 @@ export class RakatCounter {
     this.lastTime = time;
     const candidate = this.adaptive && posture === "unknown" && evidence.released === true
       ? "released" : posture;
-    if (candidate !== this.candidate) {
-      this.candidate = candidate;
-      this.since = time;
+    if (candidate === "sajdah") {
+      if (this.candidate === "sajdah") {
+        this.pendingSajdah = { activeMs: time - this.since, lastTime: time };
+      } else if (this.matMode && this.pendingSajdah && this.lastStable !== "sajdah" &&
+                 time - this.pendingSajdah.lastTime <= 400) {
+        // Bridge brief (<= 400ms) landmark dropouts during a real floor-mat Sajdah without counting dark gap time.
+        this.candidate = "sajdah";
+        this.since = time - this.pendingSajdah.activeMs;
+        this.pendingSajdah.lastTime = time;
+      } else {
+        this.candidate = "sajdah";
+        this.since = time;
+        this.pendingSajdah = { activeMs: 0, lastTime: time };
+      }
+    } else {
+      if (candidate !== this.candidate) {
+        this.candidate = candidate;
+        this.since = time;
+      }
+      const keepSajdahAcrossTransientJitter = this.matMode && this.pendingSajdah &&
+        candidate !== "standing" && candidate !== "released" &&
+        time - this.pendingSajdah.lastTime <= 400;
+      if (!keepSajdahAcrossTransientJitter) {
+        this.pendingSajdah = null;
+      }
     }
     if (candidate === "unknown") {
       const unknownTimeout = this.matMode ? Infinity : (this.adaptive ? 4000 : 1000);
@@ -79,10 +102,12 @@ export class RakatCounter {
        (this.matMode && this.lastSeparatorTime !== null && time - this.lastSeparatorTime < 600));
     if (candidate === "sajdah" && (sajdah1InCooldown || sajdah2InCooldown)) {
       this.since = time;
+      this.pendingSajdah = null;
       return;
     }
 
     this.lastStable = candidate;
+    this.pendingSajdah = null;
 
     if (this.adaptive) {
       const cameraObserved = !evidence.source || evidence.source === "camera";
@@ -229,6 +254,7 @@ export class RakatCounter {
     this.hasStood = this.matMode;
     this.observed = {};
     this.sources.clear();
+    this.pendingSajdah = null;
     this.paused = false;
     this.reason = "";
   }
@@ -432,6 +458,8 @@ export function classifyPose(points, calibration, context = {}) {
     if (up && up.head) {
       // Torso is upright if head is clearly above shoulders
       const torsoUpright = up.shoulder && up.head.y < up.shoulder.y - 0.04;
+      const uprightSittingSpan = up.shoulder && up.head.y < up.shoulder.y - 0.09;
+      const closeupFace = context.allowHeadCloseup && faceScale >= 0.35;
 
       const span = calibration.torsoSpan || 0.16;
       const headDrop = Number.isFinite(calibration.headY) ? (up.head.y - calibration.headY) : 0;
@@ -442,22 +470,22 @@ export function classifyPose(points, calibration, context = {}) {
       const isSittingLow = up.head.y >= 0.58 && up.shoulder && up.shoulder.y >= 0.68;
       const isSittingClose = faceScale > 0 && faceScale > sittingScale;
 
-      if (torsoUpright && (isSittingDrop || isSittingLow || isSittingClose)) {
+      if (uprightSittingSpan && (isSittingDrop || isSittingLow || isSittingClose)) {
         return "sitting";
       }
 
-      // Horizontal/overhead torso leaning forward is bow (Ruku)
-      const isBow = up.shoulder &&
+      // Horizontal/overhead torso leaning forward is bow (Ruku), unless face is closeup near mat
+      const isBow = !closeupFace && up.shoulder &&
         Math.abs(up.head.y - up.shoulder.y) < 0.095 &&
         up.head.y <= up.shoulder.y + 0.05 &&
-        up.head.y < 0.65;
+        up.head.y < 0.55;
       if (isBow) {
         return "bow";
       }
 
       // Head descending to the mat at or below shoulder height, or very close overhead face, is sajdah
-      // Must NOT be torsoUpright (if head is clearly above shoulders, it cannot be sajdah)
-      const isSajdah = !torsoUpright && (
+      // Must NOT have strong upright sitting torso separation
+      const isSajdah = !uprightSittingSpan && (
         up.head.y >= 0.55 ||
         (up.shoulder && up.head.y >= up.shoulder.y - 0.05 && up.head.y >= 0.45) ||
         (calibration.headY && up.head.y >= calibration.headY + 0.22) ||
@@ -471,6 +499,12 @@ export function classifyPose(points, calibration, context = {}) {
 
     if (points && points[0] && visible(points[0], 0.30) &&
         (points[0].y >= 0.55 || (context.allowHeadCloseup && faceScale >= 0.35))) {
+      return "sajdah";
+    }
+
+    if (context.allowHeadCloseup && points &&
+        visible(points[11], 0.35) && visible(points[12], 0.35) &&
+        Math.hypot(points[11].x - points[12].x, points[11].y - points[12].y) >= 0.35) {
       return "sajdah";
     }
 
@@ -664,7 +698,7 @@ export function filterValidPoses(poses) {
   });
 }
 
-export function selectPrimaryPose(poses) {
+export function selectPrimaryPose(poses, options = {}) {
   const valid = filterValidPoses(poses);
   if (valid.length === 0) return { pose: null, isMultiple: false };
   if (valid.length === 1) return { pose: valid[0], isMultiple: false };
@@ -688,7 +722,9 @@ export function selectPrimaryPose(poses) {
     centroidY = centroidCount > 0 ? centroidY / centroidCount : 0.5;
     const noseY = (pose[0] && Number.isFinite(pose[0].y)) ? pose[0].y : centroidY;
     const noseX = (pose[0] && Number.isFinite(pose[0].x)) ? pose[0].x : centroidX;
-    return { pose, score, centroidX, centroidY, noseX, noseY };
+    const up = upperFeatures(pose, 0.40);
+    const upright = Boolean(up && up.shoulder && up.head.y < up.shoulder.y - 0.04);
+    return { pose, score, centroidX, centroidY, noseX, noseY, upright };
   }).sort((a, b) => b.score - a.score);
 
   const top = scored[0];
@@ -713,6 +749,12 @@ export function selectPrimaryPose(poses) {
 
   // If the second pose is a weak ghost detection (score < 5) while top is strong (score > 12):
   if (second.score < 5 && top.score > 12) {
+    return { pose: top.pose, isMultiple: false };
+  }
+
+  // In Flat-on-Mat mode, close-range ceiling camera often spawns phantom limb/shadow secondary poses;
+  // only flag multiple people when the second pose is a strong, distinct upright standing figure.
+  if (options.matMode && (!second.upright || second.score < 7 || second.score < top.score * 0.70)) {
     return { pose: top.pose, isMultiple: false };
   }
 

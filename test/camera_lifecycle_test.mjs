@@ -807,6 +807,52 @@ test("Regression Nov 30 (fb0a0e6a): Ruku shadow and brief 200ms prostration flic
   assert.ok(!app.tracks.every(t => t.ended));
 });
 
+test("Regression Dec 18 (fbde3186): phantom 2nd-pose ghosts, dim room light, and 1-frame Sajdah dropouts still count 2 Rakats in Mat mode", async () => {
+  const sensors = {
+    proximityAvailable: true, proximityDistance: 5, proximityMaxRange: 5,
+    orientationAvailable: true, pitch: 0, roll: 0,
+  };
+  const app = await harness({ nativeSensors: sensors });
+  app.element("placement").value = "mat";
+  app.setPixels(40); // Dimmer indoor night lighting (< 55, >= 30)
+  await app.click("start");
+
+  let time = 0;
+  const runPoses = (poses, ms) => {
+    app.setPoses(poses);
+    for (let e = 0; e <= ms; e += 100) {
+      time += 100;
+      app.element("video").currentTime++;
+      app.frame(time);
+    }
+  };
+  const ghostPose = buildSyntheticPose({ headY: 0.68, shoulderY: 0.62, headVis: 0.55, shoulderVis: 0.55, hipVis: 0.2 });
+  const slightlyLeaningSajdah = buildSyntheticPose({ headY: 0.58, shoulderY: 0.64, hipVis: 0.2 });
+  const closeupShouldersOnly = buildSyntheticPose({ headVis: 0.1, shoulderY: 0.60, shoulderSpan: 0.45, hipVis: 0.1 });
+
+  // Startup settle
+  runPoses([], 2000);
+
+  for (let rakat = 0; rakat < 2; rakat++) {
+    // 10s out-of-frame/sitting Qiyam perspective
+    runPoses([matPoses.sitting], 3000);
+    // Sajdah 1 with 1-frame unknown dropout AND phantom 2nd pose interleaving
+    runPoses([matPoses.sajdah, ghostPose], 300);
+    runPoses([], 100);
+    runPoses([slightlyLeaningSajdah], 200);
+    // Jalsah
+    runPoses([matPoses.sitting], 600);
+    // Sajdah 2 with headless close-up shoulders and phantom 2nd pose
+    runPoses([closeupShouldersOnly, ghostPose], 700);
+    // Exit / stand
+    runPoses([matPoses.sitting], 1500);
+  }
+
+  assert.equal(app.module.namespace.feedbackSnapshot().detectedRakat, 2);
+  assert.equal(app.module.namespace.feedbackSnapshot().detectedSajdahs, 4);
+  assert.match(app.element("session-state").textContent, /Target reached/);
+});
+
 test("Auto placement allows Start on Mat manual override during setup", async () => {
   const app = await harness();
   app.element("placement").value = "auto";
@@ -817,4 +863,65 @@ test("Auto placement allows Start on Mat manual override during setup", async ()
   assert.match(app.element("session-state").textContent, /Tracking active/);
   assert.equal(app.element("start-mat").hidden, true);
   app.click("stop");
+});
+
+test("Tashahhud vs Rise cues, sensitive chest-shadow preset, and audio toggle update HUD cleanly", async () => {
+  const app = await harness();
+  const { computePrayerCue } = app.module.namespace;
+  assert.equal(computePrayerCue({ completedRakats: 0, currentSajdahs: 2, target: 4, phase: "exit", active: true }).tone, "stand");
+  assert.equal(computePrayerCue({ completedRakats: 1, currentSajdahs: 2, target: 4, phase: "exit", active: true }).tone, "tashahhud");
+  assert.equal(computePrayerCue({ completedRakats: 2, currentSajdahs: 2, target: 4, phase: "exit", active: true }).tone, "stand");
+  assert.equal(computePrayerCue({ completedRakats: 3, currentSajdahs: 2, target: 4, phase: "exit", active: true }).tone, "tashahhud");
+  assert.equal(computePrayerCue({ completedRakats: 4, currentSajdahs: 0, target: 4, phase: "bow", active: false, complete: true }).tone, "complete");
+
+  assert.equal(app.element("audio-cues").textContent, "Chime: On");
+  app.click("audio-cues");
+  assert.equal(app.element("audio-cues").textContent, "Chime: Off");
+
+  app.element("placement").value = "mat";
+  app.element("sensitivity").value = "sensitive";
+  app.setPixels(120);
+  await app.click("start");
+  const drive = driver(app);
+  drive.hold("unknown", 2100);
+  // Chest shadow drops 120 -> 50 (only triggers in sensitive mode)
+  app.setPixels(50);
+  drive.hold("unknown", 800);
+  assert.equal(app.module.namespace.feedbackSnapshot().detectedSajdahs, 1);
+  assert.equal(app.element("hero-rakat-num").textContent, "0 / 2");
+  assert.match(app.element("cue-banner").textContent, /Sajdah 1/);
+  app.click("stop");
+});
+
+test("Fast Shadow / IR mat engine skips ML model, Focus view toggles, and elapsed timer formats", async () => {
+  const app = await harness();
+  app.element("placement").value = "mat";
+  app.element("mat-engine").value = "fast";
+  app.setPixels(140);
+  await app.click("start");
+
+  // Toggle Worship Focus Mode on and verify Done / Report Issue cleanly exits focus mode
+  assert.equal(app.element("focus-mode").textContent, "Focus view");
+  app.click("focus-mode");
+  assert.equal(app.element("focus-mode").textContent, "Exit focus");
+  assert.equal(app.classes.has("focus-active"), true);
+
+  // Fast mode detects complete 2-rakat cycle solely from shadow drop + brightening release
+  const drive = driver(app);
+  drive.hold("unknown", 2100);
+  for (let r = 0; r < 2; r++) {
+    app.setPixels(20);
+    drive.hold("unknown", 800);
+    app.setPixels(140);
+    drive.hold("unknown", 700);
+    app.setPixels(20);
+    drive.hold("unknown", 800);
+    app.setPixels(140);
+    drive.hold("unknown", 700);
+    if (r === 0) drive.hold("unknown", 1500);
+  }
+  assert.equal(app.module.namespace.feedbackSnapshot().detectedRakat, 2);
+  assert.match(app.element("prayer-timer").textContent, /^\d{2}:\d{2}$/);
+  await app.click("done-review");
+  assert.equal(app.classes.has("focus-active"), false);
 });

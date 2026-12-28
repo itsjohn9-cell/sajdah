@@ -55,10 +55,15 @@ export function sensorOrientation(sensors) {
 }
 
 function opticalCloseup(points) {
-  if (!visible(points?.[0], 0.35)) return false;
-  return [[7, 8, 0.35], [2, 5, 0.25]].some(([a, b, span]) =>
-    visible(points[a], 0.35) && visible(points[b], 0.35) &&
-    Math.hypot(points[a].x - points[b].x, points[a].y - points[b].y) > span);
+  if (!Array.isArray(points)) return false;
+  if (visible(points[0], 0.35)) {
+    const faceCloseup = [[7, 8, 0.35], [2, 5, 0.25]].some(([a, b, span]) =>
+      visible(points[a], 0.35) && visible(points[b], 0.35) &&
+      Math.hypot(points[a].x - points[b].x, points[a].y - points[b].y) > span);
+    if (faceCloseup) return true;
+  }
+  return visible(points[11], 0.35) && visible(points[12], 0.35) &&
+    Math.hypot(points[11].x - points[12].x, points[11].y - points[12].y) >= 0.35;
 }
 
 export class PoseEvidence {
@@ -84,15 +89,16 @@ export class PoseEvidence {
   observe(points, calibration, sensors = {}, time = 0) {
     const mat = calibration?.mode === "mat";
     const settled = sensors.settled !== false;
+    const sensitivity = sensors.sensitivity || "balanced";
     const lumResult = Number.isFinite(sensors.luminance)
-      ? this.luminanceBaseline.observe(sensors.luminance, time)
+      ? this.luminanceBaseline.observe(sensors.luminance, time, sensitivity)
       : null;
     if (lumResult) {
       this.lastLuminance = lumResult.luminance;
       this.lastBaseline = lumResult.baseline;
     }
 
-    const hasLitCamera = lumResult !== null && this.lastBaseline !== null && this.lastBaseline >= 55;
+    const hasLitCamera = lumResult !== null && this.lastBaseline !== null && this.lastBaseline >= 30;
     let posture = classifyPose(points, calibration, {
       allowPartial: true,
       allowHeadCloseup: mat && settled && hasLitCamera,

@@ -235,7 +235,8 @@ class RakatCameraView(
                 if (uri.buildUpon().fragment(null).build().toString() ==
                     "$ORIGIN${PREFIX}web/rakat/index.html") return false
                 if (request.isForMainFrame &&
-                    uri.toString() == "https://itsjohn9-cell.github.io/sijda/privacy.html") {
+                    (uri.toString() == "https://itsjohn9-cell.github.io/sajdah/privacy.html" ||
+                        uri.toString() == "https://itsjohn9-cell.github.io/sijda/privacy.html")) {
                     try {
                         activity.startActivity(Intent(Intent.ACTION_VIEW, uri))
                     } catch (error: ActivityNotFoundException) {
@@ -259,7 +260,7 @@ class RakatCameraView(
                 }
                 val path = Uri.decode(uri.encodedPath.orEmpty()).removePrefix(PREFIX)
                 if (path.split('/').any { it == ".." || it == "." } ||
-                    !(path.startsWith("web/rakat/") || path.startsWith("web/vendor/mediapipe/"))) {
+                    !(path.startsWith("web/rakat/") || path.startsWith("web/vendor/mediapipe/") || path == "web/version.json")) {
                     return errorResponse(403, "Asset path not allowed")
                 }
                 return try {

@@ -390,4 +390,68 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'Rakat tab shows prayer presets, Misbaha beads, middle Tashahhud highlight, and placement guide without overflow',
+    (tester) async {
+      await tester.pumpWidget(SijdaApp(store: SijdaStore(MemoryStorage())));
+      await tester.pumpAndSettle();
+      await openTab(tester, 'Rakat');
+
+      await tester.ensureVisible(find.text('Dhuhr (4)'));
+      await tester.tap(find.text('Dhuhr (4)'));
+      await tester.pumpAndSettle();
+      expect(find.text('0 / 4'), findsOneWidget);
+      expect(find.text('R4'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Record one rakat'));
+      await tester.tap(find.text('Record one rakat'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Record one rakat'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 / 4'), findsOneWidget);
+      expect(find.textContaining('Middle Tashahhud'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Placement & cues guide'));
+      await tester.tap(find.text('Placement & cues guide'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Flat on Mat:'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Manual Rakat supports Turbah 2-tap Sajdah mode, Open ∞ target, and circle tap / long-press undo',
+    (tester) async {
+      await tester.pumpWidget(SijdaApp(store: SijdaStore(MemoryStorage())));
+      await tester.pumpAndSettle();
+      await openTab(tester, 'Rakat');
+
+      await tester.ensureVisible(find.text('Open (∞)'));
+      await tester.tap(find.text('Open (∞)'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('2 taps = 1 rakat (by Sajdah)'));
+      await tester.tap(find.text('2 taps = 1 rakat (by Sajdah)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sajdah 0 / 2'), findsOneWidget);
+
+      final circle = find.byKey(const Key('manual-rakat-circle'));
+      await tester.ensureVisible(circle);
+      await tester.tap(circle);
+      await tester.pumpAndSettle();
+      expect(find.text('Sajdah 1 / 2'), findsOneWidget);
+      expect(find.text('0'), findsOneWidget);
+
+      await tester.tap(circle);
+      await tester.pumpAndSettle();
+      expect(find.text('Sajdah 0 / 2'), findsOneWidget);
+      expect(find.text('1'), findsOneWidget);
+
+      await tester.longPress(circle);
+      await tester.pumpAndSettle();
+      expect(find.text('Sajdah 1 / 2'), findsOneWidget);
+      expect(find.text('0'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

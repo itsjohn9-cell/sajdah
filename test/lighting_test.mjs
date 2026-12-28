@@ -72,3 +72,13 @@ test("RollingLuminanceBaseline never triggers occlusion in pitch-dark room", () 
   assert.equal(baseline.observe(0, 200).occluded, false);
   assert.equal(baseline.observe(2, 1000).occluded, false);
 });
+
+test("RollingLuminanceBaseline sensitivity presets scale chest/side shadow vs strict cover", () => {
+  const base = new RollingLuminanceBaseline();
+  for (let t = 0; t <= 400; t += 100) base.observe(120, t, "balanced");
+
+  // ~42% chest shadow (50 vs 120): ignored in balanced/strict, detected in high/sensitive mode
+  assert.equal(base.observe(50, 600, "strict").occluded, false);
+  assert.equal(base.observe(50, 700, "balanced").occluded, false);
+  assert.equal(base.observe(50, 800, "sensitive").occluded, true);
+});

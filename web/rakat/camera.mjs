@@ -81,7 +81,8 @@ export async function getFeedbackDiagnostics() {
     platform: nativeInfo.platform || browserHints.platform ||
       (/Android/i.test(userAgent) ? "Android" : typeof navigator === "undefined" ? "" : navigator.platform || ""),
   };
-  if (!device.appVersion && typeof fetch === "function") {
+  if (!device.appVersion && typeof fetch === "function" &&
+      (typeof navigator === "undefined" || navigator.onLine !== false)) {
     try {
       const response = await fetch(new URL("../version.json", import.meta.url), {
         signal: AbortSignal.timeout(5000),
@@ -157,19 +158,181 @@ export function stopForFeedback() {
 
 let previousSajdahCount = 0;
 let previousRakatCount = 0;
+let audioCuesEnabled = true;
+let audioContext = null;
+let focusMode = false;
+let lastElapsedMs = 0;
+const PREFS_KEY = "sijda.rakat.prefs.v1";
+
+function getSensitivityMode() {
+  const value = $("sensitivity")?.value;
+  return ["strict", "balanced", "sensitive"].includes(value) ? value : "balanced";
+}
+
+function getMatEngineMode() {
+  const value = $("mat-engine")?.value;
+  return ["ai", "fast"].includes(value) ? value : "ai";
+}
+
+function formatElapsed(ms) {
+  const totalSec = Math.max(0, Math.floor((ms || 0) / 1000));
+  const mins = String(Math.floor(totalSec / 60)).padStart(2, "0");
+  const secs = String(totalSec % 60).padStart(2, "0");
+  return `${mins}:${secs}`;
+}
+
+function loadPreferences() {
+  try {
+    if (typeof localStorage === "undefined" || typeof localStorage.getItem !== "function") return;
+    const raw = localStorage.getItem(PREFS_KEY);
+    if (!raw) return;
+    const prefs = JSON.parse(raw);
+    if (prefs && typeof prefs === "object") {
+      if ([2, 3, 4].includes(prefs.target) && $("target")) {
+        $("target").value = String(prefs.target);
+      }
+      if (["mat", "auto"].includes(prefs.placement) && $("placement")) {
+        $("placement").value = prefs.placement;
+      }
+      if (["strict", "balanced", "sensitive"].includes(prefs.sensitivity) && $("sensitivity")) {
+        $("sensitivity").value = prefs.sensitivity;
+      }
+      if (["ai", "fast"].includes(prefs.matEngine) && $("mat-engine")) {
+        $("mat-engine").value = prefs.matEngine;
+      }
+      if (typeof prefs.audioCues === "boolean") {
+        audioCuesEnabled = prefs.audioCues;
+      }
+    }
+  } catch {}
+}
+
+function savePreferences() {
+  try {
+    if (typeof localStorage === "undefined" || typeof localStorage.setItem !== "function") return;
+    localStorage.setItem(PREFS_KEY, JSON.stringify({
+      target: Number($("target")?.value) || 2,
+      placement: $("placement")?.value === "auto" ? "auto" : "mat",
+      sensitivity: getSensitivityMode(),
+      matEngine: getMatEngineMode(),
+      audioCues: audioCuesEnabled,
+    }));
+  } catch {}
+}
+
+function getAudioContext() {
+  try {
+    const AudioCtx = typeof window !== "undefined" && (window.AudioContext || window.webkitAudioContext);
+    if (!AudioCtx) return null;
+    audioContext ??= new AudioCtx();
+    if (audioContext.state === "suspended" && typeof audioContext.resume === "function") {
+      audioContext.resume().catch(() => {});
+    }
+    return audioContext;
+  } catch {
+    return null;
+  }
+}
+
+function playToneNotes(notes) {
+  if (!audioCuesEnabled) return;
+  const ctx = getAudioContext();
+  if (!ctx || typeof ctx.createOscillator !== "function") return;
+  try {
+    let startAt = ctx.currentTime + 0.01;
+    for (const [freq, durationSec, gainLevel = 0.08, gapSec = 0.06] of notes) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, startAt);
+      gain.gain.setValueAtTime(0.0001, startAt);
+      gain.gain.exponentialRampToValueAtTime(gainLevel, startAt + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startAt + durationSec);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(startAt);
+      osc.stop(startAt + durationSec + 0.02);
+      startAt += durationSec + gapSec;
+    }
+  } catch {}
+}
 
 function triggerHaptic(type = "light") {
   try {
     if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
       if (type === "sajdah") {
-        navigator.vibrate([70, 50, 70]); // Double crisp pulse for Sajdah
-      } else if (type === "rakat") {
-        navigator.vibrate([150, 80, 200]); // Long celebration pulse for Rakat completion
+        navigator.vibrate([65, 45, 65]); // Crisp double pulse for Sajdah 1
+      } else if (type === "stand") {
+        navigator.vibrate(90); // Single pulse for rise to next Rakat
+      } else if (type === "tashahhud") {
+        navigator.vibrate([140, 80, 140]); // Distinct double-hold for stay seated (Tashahhud)
+      } else if (type === "complete" || type === "rakat") {
+        navigator.vibrate([180, 90, 220, 90, 260]); // Celebration pulse on completion
       } else {
-        navigator.vibrate(50); // Light tap
+        navigator.vibrate(50);
       }
     }
   } catch {}
+}
+
+function triggerCueFeedback(type) {
+  triggerHaptic(type);
+  if (type === "sajdah") {
+    playToneNotes([[440, 0.08, 0.05]]);
+  } else if (type === "stand") {
+    playToneNotes([[494, 0.09, 0.06]]);
+  } else if (type === "tashahhud") {
+    playToneNotes([[587, 0.14, 0.1], [784, 0.18, 0.1]]);
+  } else if (type === "complete") {
+    playToneNotes([[523, 0.12, 0.09], [659, 0.12, 0.09], [784, 0.24, 0.11]]);
+  }
+}
+
+export function computePrayerCue({
+  completedRakats = 0,
+  currentSajdahs = 0,
+  target = 2,
+  phase = "standing",
+  active = false,
+  paused = false,
+  complete = false,
+} = {}) {
+  if (complete) {
+    return { tone: "complete", headline: `All ${target} rakats complete · Tasleem` };
+  }
+  if (paused) {
+    return { tone: "neutral", headline: "Tracking paused · Check placement to resume" };
+  }
+  if (!active) {
+    return { tone: "neutral", headline: "Ready · Lay phone flat beside mat and tap Start" };
+  }
+  const activeRakat = completedRakats + 1;
+  if (phase === "exit" && currentSajdahs === 2) {
+    if (activeRakat === 2 || activeRakat === target) {
+      return {
+        tone: "tashahhud",
+        headline: activeRakat === target
+          ? `Final Sajdah 2 ✓ · Stay seated for Tashahhud & Tasleem`
+          : `Rakat 2 Sajdah 2 ✓ · Stay seated for Tashahhud`,
+      };
+    }
+    return {
+      tone: "stand",
+      headline: `Rakat ${activeRakat} Sajdah 2 ✓ · Rise for Rakat ${activeRakat + 1}`,
+    };
+  }
+  if (currentSajdahs === 1) {
+    return {
+      tone: "sajdah",
+      headline: phase === "secondSajdah"
+        ? `Rakat ${activeRakat} · Sit detected — ready for Sajdah 2`
+        : `Rakat ${activeRakat} · Sajdah 1 ✓`,
+    };
+  }
+  return {
+    tone: "neutral",
+    headline: `Tracking Rakat ${activeRakat} of ${target}`,
+  };
 }
 let counter = new RakatCounter(2, { adaptive: true });
 let stream = null;
@@ -644,6 +807,63 @@ function render() {
     $("hud-sensor").textContent = `prox:${proxText} · src:${lastEvidence.source || "none"}`;
   }
 
+  // Glanceable Hero Numeral, Misbaha Bead Loop & Phase Screen Tint (Mat-distance visibility)
+  const cue = computePrayerCue({
+    completedRakats: counter.rakats.length,
+    currentSajdahs: counter.sajdahs,
+    target: counter.target,
+    phase: counter.phase,
+    active: Boolean(stream) && !calibrating,
+    paused: counter.paused,
+    complete: counter.complete,
+  });
+  if ($("hero-rakat-num")) $("hero-rakat-num").textContent = `${counter.rakats.length} / ${counter.target}`;
+  if ($("prayer-timer")) {
+    const activeMs = cameraStartedAt === null ? lastElapsedMs : Math.max(lastElapsedMs, performance.now() - cameraStartedAt);
+    $("prayer-timer").textContent = formatElapsed(activeMs);
+  }
+  if ($("cue-banner")) $("cue-banner").textContent = cue.headline;
+  const stageCard = $("stage-card");
+  if (stageCard?.classList) {
+    stageCard.classList.toggle("stage-sajdah", cue.tone === "sajdah");
+    stageCard.classList.toggle("stage-tashahhud", cue.tone === "tashahhud");
+    stageCard.classList.toggle("stage-stand", cue.tone === "stand");
+    stageCard.classList.toggle("stage-complete", cue.tone === "complete");
+  }
+  const misbahaTrack = $("misbaha-track");
+  if (misbahaTrack && typeof misbahaTrack.replaceChildren === "function" && typeof document?.createElement === "function") {
+    const groups = [];
+    for (let r = 0; r < counter.target; r++) {
+      const group = document.createElement("div");
+      const rakatDone = r < counter.rakats.length;
+      const isCurrent = r === counter.rakats.length;
+      const filledCount = rakatDone ? 2 : isCurrent ? counter.sajdahs : 0;
+      const hasTashahhud = (r + 1 === 2) || (r + 1 === counter.target);
+      group.className = `misbaha-group${hasTashahhud ? " has-tashahhud" : ""}`;
+      for (let s = 0; s < 2; s++) {
+        const bead = document.createElement("span");
+        const filled = s < filledCount;
+        const activeBead = isCurrent && !counter.complete && s === counter.sajdahs;
+        bead.className = `misbaha-bead${filled ? " filled" : ""}${activeBead ? " next" : ""}`;
+        bead.title = `Rakat ${r + 1}, Sajdah ${s + 1}`;
+        group.appendChild?.(bead);
+      }
+      groups.push(group);
+    }
+    misbahaTrack.replaceChildren(...groups);
+  }
+  if ($("sensitivity")) $("sensitivity").disabled = $("target").disabled;
+  if ($("mat-engine")) $("mat-engine").disabled = $("target").disabled || $("placement")?.value !== "mat";
+  if ($("audio-cues")) {
+    $("audio-cues").textContent = audioCuesEnabled ? "Chime: On" : "Chime: Off";
+    $("audio-cues").setAttribute("aria-pressed", String(audioCuesEnabled));
+  }
+  if ($("focus-mode")) {
+    $("focus-mode").textContent = focusMode ? "Exit focus" : "Focus view";
+    $("focus-mode").setAttribute("aria-pressed", String(focusMode));
+  }
+  document.body?.classList?.toggle("focus-active", focusMode);
+
   if (typeof document !== "undefined" && typeof document.querySelectorAll === "function") {
     const badges = document.querySelectorAll(".flow-badge");
     const phaseIndex = {
@@ -651,10 +871,18 @@ function render() {
       between: 4, secondSajdah: 5, exit: 4,
     }[counter.phase] ?? 0;
     badges.forEach((b, i) => b.classList.toggle("active", i === phaseIndex));
+    document.querySelectorAll(".prayer-preset").forEach(btn => {
+      const presetTarget = Number(btn.getAttribute("data-target"));
+      btn.classList.toggle("active", presetTarget === Number($("target")?.value));
+      btn.disabled = $("target").disabled;
+    });
   }
 }
 
 function stop(message = "Camera stopped. Review your estimates before continuing.") {
+  if (cameraStartedAt !== null) {
+    lastElapsedMs = Math.max(0, performance.now() - cameraStartedAt);
+  }
   status(message);
   lastSessionDiagnostics = feedbackTrackingSnapshot();
   stopRecording();
@@ -689,24 +917,31 @@ async function start() {
   starting = true;
   const token = ++generation;
   render();
-  status("Loading the on-device pose model and requesting the front camera...");
+  const isMatPlacement = $("placement")?.value === "mat";
+  const fastShadowMode = isMatPlacement && getMatEngineMode() === "fast";
+  status(fastShadowMode
+    ? "Requesting the front camera for Fast Shadow / IR mat tracking..."
+    : "Loading the on-device pose model and requesting the front camera...");
   try {
-    const isMatPlacement = $("placement")?.value === "mat";
-    const minConfidence = isMatPlacement ? 0.45 : 0.65;
-    const { FilesetResolver, PoseLandmarker } = await import("../vendor/mediapipe/vision_bundle.mjs");
-    if (token !== generation) return;
-    const files = await FilesetResolver.forVisionTasks("../vendor/mediapipe/wasm");
-    if (token !== generation) return;
-    const loaded = await PoseLandmarker.createFromOptions(files, {
-      baseOptions: { modelAssetPath: "../vendor/mediapipe/pose_landmarker_lite.task", delegate: "CPU" },
-      runningMode: "VIDEO",
-      numPoses: 2,
-      minPoseDetectionConfidence: minConfidence,
-      minPosePresenceConfidence: minConfidence,
-      minTrackingConfidence: minConfidence,
-    });
-    if (token !== generation) { loaded.close(); return; }
-    detector = loaded;
+    if (fastShadowMode) {
+      detector = { detectForVideo: () => ({ landmarks: [] }), close() {} };
+    } else {
+      const minConfidence = isMatPlacement ? 0.45 : 0.65;
+      const { FilesetResolver, PoseLandmarker } = await import("../vendor/mediapipe/vision_bundle.mjs");
+      if (token !== generation) return;
+      const files = await FilesetResolver.forVisionTasks("../vendor/mediapipe/wasm");
+      if (token !== generation) return;
+      const loaded = await PoseLandmarker.createFromOptions(files, {
+        baseOptions: { modelAssetPath: "../vendor/mediapipe/pose_landmarker_lite.task", delegate: "CPU" },
+        runningMode: "VIDEO",
+        numPoses: 2,
+        minPoseDetectionConfidence: minConfidence,
+        minPosePresenceConfidence: minConfidence,
+        minTrackingConfidence: minConfidence,
+      });
+      if (token !== generation) { loaded.close(); return; }
+      detector = loaded;
+    }
     const acquired = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
       audio: false,
@@ -812,7 +1047,7 @@ function loop(time) {
       const isMatActive = calibration?.mode === "mat" || $("placement")?.value === "mat";
       const luminance = sampleFrameLuminance(time, isMatActive);
       const result = detector.detectForVideo(video, time);
-      const { pose: points, isMultiple } = selectPrimaryPose(result.landmarks);
+      const { pose: points, isMultiple } = selectPrimaryPose(result.landmarks, { matMode: isMatActive });
       cameraFrames++;
       lastPoseCount = Array.isArray(result.landmarks) ? result.landmarks.length : 0;
       if (points) poseFrames++;
@@ -959,18 +1194,22 @@ function loop(time) {
       } else if (!counter.paused && !counter.complete) {
         if (isMultiple) {
           multiplePersonFrames++;
-          const threshold = (counter.phase === "firstSajdah" || counter.phase === "between" || counter.phase === "secondSajdah" || counter.phase === "exit") ? 15 : 8;
+          const threshold = (calibration?.mode === "mat" || counter.phase === "firstSajdah" ||
+            counter.phase === "between" || counter.phase === "secondSajdah" || counter.phase === "exit") ? 15 : 8;
           multipleFrames++;
           multipleClearFrames = 0;
           if (multipleFrames >= threshold) {
             pauseForInterruption("Multiple people detected. Only one person should be in camera view.");
             status(counter.reason);
-          } else {
+            resetEvidence();
+          } else if (calibration?.mode !== "mat" || multipleFrames >= 4) {
             unknownFrames++;
             counter.observe("unknown", time);
+            resetEvidence();
+          } else {
+            unknownFrames++;
           }
           recordTransition(time, "unknown");
-          resetEvidence();
           render();
           frame = requestAnimationFrame(loop);
           return;
@@ -983,6 +1222,7 @@ function loop(time) {
           ...sensorData,
           luminance,
           settled,
+          sensitivity: getSensitivityMode(),
         }, time);
         const { posture } = lastEvidence;
         if (posture === "unknown") {
@@ -996,15 +1236,21 @@ function loop(time) {
         if (!wasPaused && counter.paused) interruptions++;
         recordTransition(time, posture);
 
-        // Haptic feedback checks on Sajdah and Rakat boundaries
+        // Audio chime & haptic cues on Sajdah, Tashahhud, and Rakat completion
         const currentSajdahs = counter.rakats.length * 2 + counter.sajdahs;
         const currentRakats = counter.rakats.length;
         if (currentRakats > previousRakatCount) {
-          triggerHaptic("rakat");
+          triggerCueFeedback(counter.complete ? "complete" : "light");
           previousRakatCount = currentRakats;
           previousSajdahCount = currentSajdahs;
         } else if (currentSajdahs > previousSajdahCount) {
-          triggerHaptic("sajdah");
+          if (counter.sajdahs === 2) {
+            const activeRakat = currentRakats + 1;
+            const isTashahhud = activeRakat === 2 || activeRakat === counter.target;
+            triggerCueFeedback(isTashahhud ? "tashahhud" : "stand");
+          } else {
+            triggerCueFeedback("sajdah");
+          }
           previousSajdahCount = currentSajdahs;
         }
         let guidance = "";
@@ -1045,8 +1291,47 @@ function loop(time) {
   }
 }
 
-$("start").addEventListener("click", start);
+$("start").addEventListener("click", () => {
+  getAudioContext();
+  return start();
+});
 $("start-mat")?.addEventListener("click", startMatTracking);
+$("audio-cues")?.addEventListener("click", () => {
+  audioCuesEnabled = !audioCuesEnabled;
+  savePreferences();
+  if (audioCuesEnabled) triggerCueFeedback("stand");
+  render();
+});
+$("focus-mode")?.addEventListener("click", () => {
+  focusMode = !focusMode;
+  render();
+});
+$("placement")?.addEventListener("change", () => {
+  savePreferences();
+  render();
+});
+$("sensitivity")?.addEventListener("change", () => {
+  savePreferences();
+  render();
+});
+$("mat-engine")?.addEventListener("change", () => {
+  savePreferences();
+  render();
+});
+if (typeof document !== "undefined" && typeof document.querySelectorAll === "function") {
+  document.querySelectorAll(".prayer-preset").forEach(btn => {
+    btn.addEventListener("click", () => {
+      if (stream || starting || counter.rakats.length > 0 || counter.sajdahs > 0) return;
+      const targetVal = Number(btn.getAttribute("data-target"));
+      if ([2, 3, 4].includes(targetVal) && $("target")) {
+        $("target").value = String(targetVal);
+        counter = new RakatCounter(targetVal, { adaptive: true });
+        savePreferences();
+        render();
+      }
+    });
+  });
+}
 lightButton.addEventListener("click", () => {
   if (stream) setScreenLight(!screenLight);
 });
@@ -1088,6 +1373,7 @@ $("reset").addEventListener("click", () => {
   transitions.length = 0;
   firstObservation = null;
   lastLuminance = null;
+  lastElapsedMs = 0;
   matStartedAt = 0;
   resetFeedbackDiagnostics();
   status("New session. Enable the front camera when ready.");
@@ -1096,6 +1382,7 @@ $("reset").addEventListener("click", () => {
 });
 $("target").addEventListener("change", () => {
   counter = new RakatCounter(Number($("target").value), { adaptive: true });
+  savePreferences();
   render();
 });
 $("enable-motion").addEventListener("click", async () => {
@@ -1138,6 +1425,8 @@ window.addEventListener("resize", () => {
 });
 
 export function openReviewPanel() {
+  focusMode = false;
+  document.body?.classList?.toggle("focus-active", false);
   const section = $("feedback-section");
   if (section) {
     section.hidden = false;
@@ -1190,4 +1479,8 @@ if (recordCheckbox) {
   });
 }
 
+loadPreferences();
+if ($("target")?.value && [2, 3, 4].includes(Number($("target").value))) {
+  counter = new RakatCounter(Number($("target").value), { adaptive: true });
+}
 render();

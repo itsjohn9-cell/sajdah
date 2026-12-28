@@ -279,3 +279,26 @@ test("matMode counter never pauses on 30s+ out-of-frame Qiyam and enforces 600ms
   c.observe("sajdah", 40900, { source: "occlusion" });
   assert.equal(c.sajdahs, 1);
 });
+
+test("matMode bridges brief (<=400ms) unknown dropouts during Sajdah and supports headless closeup shoulders", () => {
+  const c = new RakatCounter(2, { adaptive: true, matMode: true });
+  // 1-frame flicker followed by gap cannot accumulate a fake Sajdah
+  c.observe("sajdah", 1000, { source: "camera" });
+  c.observe("unknown", 1120);
+  c.observe("sajdah", 1500, { source: "camera" });
+  assert.equal(c.sajdahs, 0);
+
+  // Genuine Sajdah fragmented by a 1-frame unknown dropout AND a 1-frame sitting jitter still completes
+  c.observe("sajdah", 2000, { source: "camera" });
+  c.observe("sajdah", 2300, { source: "camera" });
+  c.observe("sitting", 2420);
+  c.observe("unknown", 2520);
+  c.observe("sajdah", 2600, { source: "camera" });
+  c.observe("sajdah", 2720, { source: "camera" });
+  assert.equal(c.sajdahs, 1);
+
+  // Headless close-up shoulders in dim indoor room (luminance 38 >= 30) still supply optical Sajdah evidence
+  const evidence = new PoseEvidence();
+  const headlessShoulders = buildSyntheticPose({ headVis: 0.1, shoulderY: 0.58, shoulderSpan: 0.45, hipVis: 0.1 });
+  assert.equal(evidence.observe(headlessShoulders, mat, { luminance: 38, settled: true }, 1000).posture, "sajdah");
+});

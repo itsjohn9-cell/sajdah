@@ -58,7 +58,7 @@ export class RollingLuminanceBaseline {
     this.brightenedAt = null;
   }
 
-  observe(luminance, time) {
+  observe(luminance, time, sensitivity = "balanced") {
     if (!Number.isFinite(luminance) || !Number.isFinite(time)) {
       return {
         luminance: null,
@@ -73,12 +73,18 @@ export class RollingLuminanceBaseline {
       this.baseline = luminance;
     }
 
-    const hasLitBaseline = this.baseline >= 55;
+    const thresholds = sensitivity === "sensitive"
+      ? { minBase: 40, maxLum: 60, maxRatio: 0.45, minDrop: 28 }
+      : sensitivity === "strict"
+        ? { minBase: 55, maxLum: 45, maxRatio: 0.28, minDrop: 45 }
+        : { minBase: 50, maxLum: 45, maxRatio: 0.34, minDrop: 40 };
+
+    const hasLitBaseline = this.baseline >= thresholds.minBase;
     if (!this.occluded) {
-      // Require deep overhead cover (not a casual waist-height leaning/Ruku shadow)
+      // Require genuine overhead shadow/cover (scaled by sensitivity preset)
       const sharpDrop = hasLitBaseline &&
-        luminance <= Math.min(45, this.baseline * 0.28) &&
-        (this.baseline - luminance) >= 45;
+        luminance <= Math.min(thresholds.maxLum, this.baseline * thresholds.maxRatio) &&
+        (this.baseline - luminance) >= thresholds.minDrop;
       if (sharpDrop) {
         this.occluded = true;
         this.occludedSince = time;

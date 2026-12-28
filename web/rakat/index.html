@@ -35,9 +35,118 @@
     button.accent {
       background: var(--gold); color: #0f172a; border: none; font-weight: 700;
     }
-    button.rakat-opt.active {
+    button.rakat-opt.active, button.prayer-preset.active {
       background: var(--primary); color: white; border-color: var(--primary);
     }
+    .prayer-presets {
+      display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0;
+    }
+    .prayer-preset {
+      flex: 1 1 auto; min-height: 36px; padding: 6px 9px; font-size: 0.8rem;
+      border-radius: 999px; background: #ffffff; color: var(--primary);
+    }
+    .stage-card {
+      margin: 8px 0; padding: 12px 14px; border-radius: 14px;
+      background: linear-gradient(145deg, #0d2e23, #134031);
+      color: #f6faf7; border: 1.5px solid rgba(197, 160, 89, 0.55);
+      box-shadow: 0 6px 18px rgba(15, 76, 58, 0.16);
+      transition: background 0.25s ease, border-color 0.25s ease;
+    }
+    .stage-card.stage-sajdah {
+      background: linear-gradient(145deg, #0e4432, #176148);
+      border-color: #6ee7b7;
+    }
+    .stage-card.stage-tashahhud {
+      background: linear-gradient(145deg, #78480f, #b46914);
+      border-color: #fde68a;
+    }
+    .stage-card.stage-stand {
+      background: linear-gradient(145deg, #114334, #1b654c);
+      border-color: #a7f3d0;
+    }
+    .stage-card.stage-complete {
+      background: linear-gradient(145deg, #faf4e6, #efe5cf);
+      color: #142821; border-color: var(--gold);
+    }
+    .stage-top {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    #hero-rakat-num {
+      font-size: 2.25rem; font-weight: 800; line-height: 1; letter-spacing: -0.5px;
+    }
+    .misbaha-track {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+      justify-content: flex-end;
+    }
+    .misbaha-group {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 4px 7px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+    }
+    .misbaha-group.has-tashahhud {
+      border-color: rgba(251, 191, 36, 0.65);
+    }
+    .stage-complete .misbaha-group {
+      background: rgba(15, 76, 58, 0.08);
+      border-color: rgba(15, 76, 58, 0.25);
+    }
+    .misbaha-bead {
+      width: 15px; height: 15px; border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.55);
+      background: transparent; display: inline-block;
+      transition: transform 0.2s ease, background 0.2s ease;
+    }
+    .stage-complete .misbaha-bead { border-color: rgba(15, 76, 58, 0.45); }
+    .misbaha-bead.filled {
+      background: #e5c378; border-color: #fde68a; transform: scale(1.06);
+      box-shadow: 0 0 8px rgba(229, 195, 120, 0.65);
+    }
+    .misbaha-bead.next {
+      border-color: #6ee7b7; animation: beadPulse 1.4s ease-in-out infinite;
+    }
+    @keyframes beadPulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.16); opacity: 0.72; }
+    }
+    #cue-banner {
+      margin: 8px 0 0; font-size: 0.96rem; font-weight: 700;
+      padding: 6px 10px; border-radius: 8px;
+      background: rgba(0, 0, 0, 0.2); color: inherit;
+    }
+    .stage-complete #cue-banner {
+      background: rgba(15, 76, 58, 0.1); color: var(--primary);
+    }
+    .setup-selectors.three-col {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    @media (max-width: 500px) {
+      .setup-selectors.three-col { grid-template-columns: 1fr 1fr; }
+    }
+    .guide-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px;
+    }
+    @media (max-width: 480px) {
+      .guide-grid { grid-template-columns: 1fr; }
+    }
+    .guide-card {
+      background: #f7f4ec; border: 1px solid var(--border); border-radius: 10px; padding: 10px;
+      font-size: 0.84rem;
+    }
+    #prayer-timer {
+      font-size: 0.86rem; font-weight: 700; font-variant-numeric: tabular-nums;
+      opacity: 0.9; padding: 3px 8px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+    }
+    body.focus-active .namaz-flow-strip,
+    body.focus-active .live-hud,
+    body.focus-active .prayer-presets,
+    body.focus-active .setup-selectors,
+    body.focus-active .secondary-bar,
+    body.focus-active details.panel,
+    body.focus-active label.consent { display: none; }
+    body.focus-active .preview video { max-height: 150px; }
+    .guide-card strong { color: var(--primary); display: block; margin-bottom: 4px; }
     .session-summary {
       position: sticky; top: 0; z-index: 4; background: #fbf9f5;
       border-bottom: 2px solid var(--gold); padding: 6px 0 8px;
@@ -159,6 +268,20 @@
     </div>
   </section>
 
+  <div id="stage-card" class="stage-card" aria-label="Visual rakat and misbaha progress">
+    <div class="stage-top">
+      <div style="display:flex; align-items:baseline; gap:10px;">
+        <div id="hero-rakat-num">0 / 2</div>
+        <span id="prayer-timer" aria-label="Prayer elapsed timer">00:00</span>
+      </div>
+      <div id="misbaha-track" class="misbaha-track" aria-label="Misbaha sajdah beads">
+        <div class="misbaha-group"><span class="misbaha-bead"></span><span class="misbaha-bead"></span></div>
+        <div class="misbaha-group has-tashahhud"><span class="misbaha-bead"></span><span class="misbaha-bead"></span></div>
+      </div>
+    </div>
+    <p id="cue-banner">Ready · Lay phone flat beside mat and tap Start</p>
+  </div>
+
   <div class="preview-card">
     <div class="preview">
       <p id="camera-placeholder">Camera off. Tap Start Camera below. In Flat on Mat mode, tracking starts immediately.</p>
@@ -172,12 +295,33 @@
     </div>
   </div>
 
-  <div class="setup-selectors">
+  <div class="prayer-presets" aria-label="Prayer presets">
+    <button type="button" class="prayer-preset active" data-target="2">Fajr · 2</button>
+    <button type="button" class="prayer-preset" data-target="4">Dhuhr · 4</button>
+    <button type="button" class="prayer-preset" data-target="4">Asr · 4</button>
+    <button type="button" class="prayer-preset" data-target="3">Maghrib · 3</button>
+    <button type="button" class="prayer-preset" data-target="4">Isha · 4</button>
+  </div>
+
+  <div class="setup-selectors three-col">
     <label for="target">Target
       <select id="target"><option value="2">2 rakat</option><option value="3">3 rakat</option><option value="4">4 rakat</option></select>
     </label>
     <label for="placement">Placement
       <select id="placement"><option value="mat">Flat on mat</option><option value="auto">Propped / automatic</option></select>
+    </label>
+    <label for="sensitivity">Shadow sensitivity
+      <select id="sensitivity">
+        <option value="balanced">Balanced (default)</option>
+        <option value="sensitive">High (chest / dim)</option>
+        <option value="strict">Strict (deep cover)</option>
+      </select>
+    </label>
+    <label for="mat-engine">Mat engine
+      <select id="mat-engine">
+        <option value="ai">AI Pose + Shadow (default)</option>
+        <option value="fast">Fast Shadow / IR (Low battery)</option>
+      </select>
     </label>
   </div>
 
@@ -191,7 +335,9 @@
   </div>
 
   <div class="secondary-bar" aria-label="Session utilities">
+    <button id="focus-mode" aria-pressed="false">Focus view</button>
     <button id="screen-light" aria-pressed="false" disabled>Turn screen light on</button>
+    <button id="audio-cues" aria-pressed="true">Chime: On</button>
     <button id="undo" disabled>Undo rakat</button>
     <button id="resume" disabled>Restart rakat</button>
     <button id="reset">New session</button>
@@ -202,6 +348,40 @@
     <input type="checkbox" id="record-test-video" aria-describedby="diagnostic-video-privacy">
     <span>Record diagnostic video locally (optional; off by default, never uploaded)</span>
   </label>
+
+  <details id="placement-guide" class="panel">
+    <summary>How to place your phone &amp; read prayer cues</summary>
+    <div style="text-align:center; margin: 6px 0;">
+      <svg viewBox="0 0 320 96" width="100%" style="max-width:320px; border-radius:10px; background:#f7f4ec; border:1px solid #e2ddd0;" aria-label="Diagram of phone flat beside prostration spot on prayer mat">
+        <rect x="20" y="14" width="280" height="68" rx="8" fill="#eaf2ed" stroke="#0f4c3a" stroke-width="1.5"/>
+        <ellipse cx="95" cy="48" rx="22" ry="16" fill="none" stroke="#c5a059" stroke-width="2" stroke-dasharray="4 3"/>
+        <text x="95" y="51" text-anchor="middle" font-size="9" fill="#0f4c3a" font-weight="700">Forehead</text>
+        <rect x="148" y="34" width="38" height="28" rx="5" fill="#0f4c3a"/>
+        <circle cx="154" cy="48" r="2.5" fill="#e5c378"/>
+        <text x="167" y="74" text-anchor="middle" font-size="8.5" fill="#0f4c3a" font-weight="700">Phone screen up</text>
+        <text x="242" y="45" text-anchor="middle" font-size="9" fill="#435b51">Chest / Hands</text>
+        <text x="242" y="57" text-anchor="middle" font-size="8" fill="#6a7c73">(body shadow OK)</text>
+      </svg>
+    </div>
+    <div class="guide-grid">
+      <div class="guide-card">
+        <strong>1. Flat on Mat (Default)</strong>
+        Lay your phone screen-up beside the prostration spot or near where your chest comes down in Sajdah — never under your forehead. Keep room light on or use <em>High</em> sensitivity in soft light.
+      </div>
+      <div class="guide-card">
+        <strong>2. Audio Chime &amp; Amber Cues</strong>
+        <span style="color:#92400e;font-weight:700;">Amber glow + double chime</span> after Sajdah 2 means <strong>stay seated for Tashahhud</strong>. A brief tick + emerald card means <strong>stand for next Rakat</strong>.
+      </div>
+      <div class="guide-card">
+        <strong>3. Misbaha Beads</strong>
+        Each pair of beads tracks Sajdah 1 and Sajdah 2 for one Rakat so a quick glance from standing or sitting shows your progress instantly.
+      </div>
+      <div class="guide-card">
+        <strong>4. 100% On-Device Privacy</strong>
+        Camera frames and brightness numbers are processed strictly on your device and discarded immediately. Zero photos or videos leave your phone.
+      </div>
+    </div>
+  </details>
 
   <details class="panel">
     <summary>Session log, sensors &amp; lighting details</summary>

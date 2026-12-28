@@ -1,7 +1,7 @@
 name: sijda
 description: "Sajdah: an offline-first companion for worship, prostration tracking, and remembrance."
 publish_to: 'none'
-version: 0.1.25+26
+version: 0.1.26+27
 
 environment:
   sdk: ^3.13.7
@@ -25,6 +25,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/audio/beep.wav
+    - web/version.json
     - web/rakat/
     - web/vendor/mediapipe/
     - web/vendor/mediapipe/wasm/

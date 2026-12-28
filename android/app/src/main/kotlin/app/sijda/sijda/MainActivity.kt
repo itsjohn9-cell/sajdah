@@ -19,6 +19,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.util.Rational
+import android.view.WindowManager
 import android.webkit.PermissionRequest
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -81,6 +82,17 @@ class MainActivity : FlutterActivity() {
                     "vibrateAlert" -> {
                         val pattern = call.argument<String>("pattern") ?: "milestone"
                         result.success(triggerVibrationBeep(pattern))
+                    }
+                    "setKeepScreenOn" -> {
+                        val enabled = call.argument<Boolean>("enabled") == true
+                        runOnUiThread {
+                            if (enabled) {
+                                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                            } else {
+                                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                            }
+                        }
+                        result.success(true)
                     }
                     else -> result.notImplemented()
                 }

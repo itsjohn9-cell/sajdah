@@ -4,7 +4,7 @@ import vm from "node:vm";
 import { readFile } from "node:fs/promises";
 import { validateFeedback } from "../web/rakat/feedback_service.mjs";
 
-async function harness({ native = false, saved = "[]", consent = false } = {}) {
+async function harness({ native = false, saved = "[]", consent = false, onLine = true } = {}) {
   const elements = new Map();
   let stored = saved;
   let downloads = 0;
@@ -39,7 +39,7 @@ async function harness({ native = false, saved = "[]", consent = false } = {}) {
   };
   const context = vm.createContext({
     document: { getElementById: element, createElement: element, querySelector: element },
-    navigator: { userAgent: native ? "Test SijdaAndroid/0.1" : "Test browser" },
+    navigator: { userAgent: native ? "Test SijdaAndroid/0.1" : "Test browser", onLine },
     localStorage: {
       getItem: () => stored,
       setItem: (key, value) => { stored = value; },
@@ -209,4 +209,13 @@ test("the 100-report local limit still permits full native export", async () => 
   app.export();
   assert.deepEqual(JSON.parse(app.element("feedback-json").value), reports);
   assert.equal(app.uploads(), 0);
+});
+
+test("offline feedback submission saves locally without attempting network upload even with consent", async () => {
+  const app = await harness({ native: true, consent: true, onLine: false });
+  await app.deviceReady();
+  await app.submit();
+  assert.equal(app.uploads(), 0);
+  assert.equal(app.saved().length, 1);
+  assert.match(app.element("feedback-status").textContent, /Offline: feedback saved safely/);
 });

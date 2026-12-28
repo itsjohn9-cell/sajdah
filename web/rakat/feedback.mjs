@@ -129,13 +129,17 @@ form.addEventListener("submit", async event => {
     existing.push(report);
     localStorage.setItem("sijda.feedback.v1", JSON.stringify(existing));
     if (data.get("consent") === "on") {
-      message.textContent = "Saved on this device. Uploading with your consent...";
-      try {
-        await uploadFeedback(report);
-        message.textContent = `Feedback uploaded. Report ID: ${report.id}. Thank you. Your local copy is retained.`;
-      } catch (error) {
-        console.error("Sijda feedback upload failed", error);
-        message.textContent = `Feedback saved locally, but upload failed: ${error.message}. Export your local copy; submitting again creates another report.`;
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        message.textContent = "Offline: feedback saved safely on this device. Connect to upload later or export JSON below.";
+      } else {
+        message.textContent = "Saved on this device. Uploading with your consent...";
+        try {
+          await uploadFeedback(report);
+          message.textContent = `Feedback uploaded. Report ID: ${report.id}. Thank you. Your local copy is retained.`;
+        } catch (error) {
+          console.error("Sijda feedback upload failed", error);
+          message.textContent = `Feedback saved locally, but upload failed: ${error.message}. Export your local copy; submitting again creates another report.`;
+        }
       }
     } else {
       message.textContent = "Feedback saved on this device only. Nothing uploaded.";

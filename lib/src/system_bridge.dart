@@ -75,6 +75,19 @@ class SystemBridge {
     });
   }
 
+  static Future<void> setKeepScreenOn(bool enabled) async {
+    if (!_isAndroid) return;
+    try {
+      await _channel.invokeMethod<bool>('setKeepScreenOn', {
+        'enabled': enabled,
+      });
+    } on PlatformException {
+      // Best effort only; never fail counter flows.
+    } on MissingPluginException {
+      // Expected in widget tests.
+    }
+  }
+
   static void clearListeners() {
     _channel.setMethodCallHandler(null);
   }

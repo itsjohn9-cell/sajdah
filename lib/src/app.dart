@@ -31,6 +31,10 @@ class _SijdaHomeState extends State<SijdaHome> {
   int _tab = 0;
   int _rakat = 0;
   int _rakatTarget = 2;
+  int _manualSajdahs = 0;
+  bool _countBySajdah = false;
+  DateTime? _rakatStartedAt;
+  String _selectedPrayer = 'Fajr';
   late bool _inPipMode = widget.initialPipMode;
 
   @override
@@ -65,8 +69,66 @@ class _SijdaHomeState extends State<SijdaHome> {
 
   @override
   void dispose() {
+    SystemBridge.setKeepScreenOn(false);
     SystemBridge.clearListeners();
     super.dispose();
+  }
+
+  bool get _manualTargetReached =>
+      _rakatTarget > 0 && _rakat >= _rakatTarget;
+
+  void _syncKeepAwake() {
+    final active = (_rakat > 0 || _manualSajdahs > 0) && !_manualTargetReached;
+    SystemBridge.setKeepScreenOn(active);
+  }
+
+  void _recordManualStep() {
+    if (_manualTargetReached) return;
+    HapticFeedback.lightImpact();
+    setState(() {
+      _rakatStartedAt ??= DateTime.now();
+      if (_countBySajdah) {
+        if (_manualSajdahs == 0) {
+          _manualSajdahs = 1;
+        } else {
+          _manualSajdahs = 0;
+          _rakat++;
+        }
+      } else {
+        _rakat++;
+      }
+    });
+    _syncKeepAwake();
+    if (_manualTargetReached) {
+      HapticFeedback.mediumImpact();
+    } else if (_countBySajdah && _manualSajdahs == 0 && _rakat == 2 && _rakatTarget > 2) {
+      HapticFeedback.heavyImpact();
+    } else if (!_countBySajdah && _rakat == 2 && _rakatTarget > 2) {
+      HapticFeedback.heavyImpact();
+    }
+  }
+
+  void _undoManualStep() {
+    if (_rakat == 0 && _manualSajdahs == 0) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      if (_countBySajdah && _manualSajdahs > 0) {
+        _manualSajdahs = 0;
+      } else if (_rakat > 0) {
+        _rakat--;
+        if (_countBySajdah) _manualSajdahs = 1;
+      }
+      if (_rakat == 0 && _manualSajdahs == 0) {
+        _rakatStartedAt = null;
+      }
+    });
+    _syncKeepAwake();
+  }
+
+  String _formatDuration(Duration elapsed) {
+    final mins = elapsed.inMinutes.toString().padLeft(2, '0');
+    final secs = (elapsed.inSeconds % 60).toString().padLeft(2, '0');
+    return '$mins:$secs';
   }
 
   Future<void> _enterTasbeehPip() async {
@@ -141,10 +203,10 @@ class _SijdaHomeState extends State<SijdaHome> {
             'only with your consent; it never includes camera images. '
             'Clearing app/browser data removes your records; '
             'backup and sync are not available yet.\n\n'
-            'This is a personal worship aid, not a religious ruling. '
-            'Islamic terminology and prayer movement sequences follow '
-            'the Islamic Laws (Tawdih al-Masa\'il) of Ayatullah al-Uzma al-Sistani. '
-            'Consult a qualified scholar for individual questions.',
+            'This is a personal worship aid designed for standard Islamic prayer '
+            'postures (Qiyam, Ruku, Sujud, Jalsah, and Tashahhud), not a '
+            'religious ruling. Consult a qualified scholar of your tradition '
+            'for jurisprudence questions.',
           ),
           TextButton(
             onPressed: _openPrivacyPolicy,
@@ -495,7 +557,7 @@ class _SijdaHomeState extends State<SijdaHome> {
         ),
       const SizedBox(height: 24),
       Text(
-        'Jurisprudence & Prayer Doubts',
+        'Prayer Focus & Doubt Tips',
         style: Theme.of(context).textTheme.titleLarge?.copyWith(
           fontWeight: FontWeight.w700,
           color: const Color(0xFF0F4C3A),
@@ -503,7 +565,7 @@ class _SijdaHomeState extends State<SijdaHome> {
       ),
       const SizedBox(height: 6),
       const Text(
-        'Quick reference for doubts in prayer (Shakeyat al-Salat) according to Ayatullah al-Sistani (Tawdih al-Masa\'il).',
+        'General reminders for staying calm if a doubt arises during prayer (Salah).',
       ),
       const SizedBox(height: 10),
       Card(
@@ -518,7 +580,7 @@ class _SijdaHomeState extends State<SijdaHome> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Text(
-                'Common Valid Doubts in 4-Rakat Prayers',
+                'General Guidance Across Traditions',
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 14,
@@ -526,21 +588,17 @@ class _SijdaHomeState extends State<SijdaHome> {
                 ),
               ),
               const SizedBox(height: 8),
-              _doubtRow(
-                'Doubt between Rakat 2 & 3 (after 2nd sajdah):',
-                'Assume 3, finish 4th rakat, then perform 1 rakat of Salat al-Ihtiyat standing.',
+              _tipRow(
+                'Stay calm during doubt:',
+                'Pause mentally without breaking prayer; frequent doubts that occur regularly are generally disregarded.',
               ),
-              _doubtRow(
-                'Doubt between Rakat 3 & 4 (any time):',
-                'Assume 4, finish prayer, then perform 1 rakat standing or 2 rakats sitting of Salat al-Ihtiyat.',
+              _tipRow(
+                'Middle vs. Final Tashahhud:',
+                'Warm amber + double chime marks Rakat 2 (middle sitting in 3/4-rakat prayers) and final completion.',
               ),
-              _doubtRow(
-                'Doubt between Rakat 2 & 4 (after 2nd sajdah):',
-                'Assume 4, finish prayer, then perform 2 rakats standing of Salat al-Ihtiyat.',
-              ),
-              _doubtRow(
-                'Forgetfulness of 1 Sajdah (noticed after ruku):',
-                'Continue prayer, complete it, perform qada of the missed sajdah, then perform 2 Sajdatay al-Sahw.',
+              _tipRow(
+                'Following your school:',
+                'Specific rules for acting on certainty, compensatory prostrations, or extra rakats vary by school of jurisprudence—follow your tradition or ask a trusted scholar.',
               ),
             ],
           ),
@@ -574,7 +632,7 @@ class _SijdaHomeState extends State<SijdaHome> {
     ],
   );
 
-  Widget _doubtRow(String doubt, String solution) => Padding(
+  Widget _tipRow(String doubt, String solution) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 4),
     child: RichText(
       text: TextSpan(
@@ -733,11 +791,37 @@ class _SijdaHomeState extends State<SijdaHome> {
               ),
               const SizedBox(height: 12),
               const Text(
-                'Opens a dedicated screen with live estimates and tracking status. '
-                'Review or report results before leaving; automatic sessions are not saved.',
+                'Opens a dedicated screen with live estimates, Misbaha beads, and Tashahhud cues. '
+                'Review or report results before leaving; automatic sessions stay strictly on-device.',
                 style: TextStyle(fontSize: 13, height: 1.4),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 10),
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                childrenPadding: const EdgeInsets.only(bottom: 8),
+                leading: const Icon(
+                  Icons.help_outline,
+                  color: Color(0xFF0F4C3A),
+                  size: 20,
+                ),
+                title: const Text(
+                  'Placement & cues guide',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                    color: Color(0xFF0F4C3A),
+                  ),
+                ),
+                children: const [
+                  Text(
+                    '1. Flat on Mat: Lay your phone screen-up beside your forehead or near chest shadow in good room light (never under your forehead).\n'
+                    '2. Misbaha Beads & Colors: Beads fill with each Sajdah. Warm Amber + double chime signals Tashahhud sitting (Rakat 2 or final Rakat).\n'
+                    '3. Privacy: Camera frames never leave your phone—only momentary pose & brightness values are processed locally.',
+                    style: TextStyle(fontSize: 12, height: 1.5),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
               FilledButton.icon(
                 key: const Key('open-automatic-rakat'),
                 onPressed: () => Navigator.of(context).push<void>(
@@ -768,14 +852,51 @@ class _SijdaHomeState extends State<SijdaHome> {
       ),
       const SizedBox(height: 8),
       const Text(
-        'Choose a session target. The count stays while switching tabs, '
+        'Choose a prayer or session target. The count stays while switching tabs, '
         'but resets when the app restarts. It does not update qaza balances.',
       ),
-      const SizedBox(height: 16),
+      const SizedBox(height: 12),
       Wrap(
         spacing: 8,
+        runSpacing: 6,
         children: [
-          for (final target in [2, 3, 4])
+          for (final prayer in [
+            ('Fajr', 2),
+            ('Dhuhr', 4),
+            ('Asr', 4),
+            ('Maghrib', 3),
+            ('Isha', 4),
+            ('Tahajjud', 8),
+            ('Open', 0),
+          ])
+            ChoiceChip(
+              label: Text(
+                prayer.$2 == 0 ? '${prayer.$1} (∞)' : '${prayer.$1} (${prayer.$2})',
+              ),
+              selected: _selectedPrayer == prayer.$1 && _rakatTarget == prayer.$2,
+              selectedColor: const Color(0xFFC5A059),
+              labelStyle: TextStyle(
+                color: _selectedPrayer == prayer.$1 && _rakatTarget == prayer.$2
+                    ? const Color(0xFF0F172A)
+                    : const Color(0xFF0F4C3A),
+                fontWeight: FontWeight.w600,
+                fontSize: 12,
+              ),
+              onSelected: (_rakat == 0 && _manualSajdahs == 0)
+                  ? (_) => setState(() {
+                      _selectedPrayer = prayer.$1;
+                      _rakatTarget = prayer.$2;
+                    })
+                  : null,
+            ),
+        ],
+      ),
+      const SizedBox(height: 10),
+      Wrap(
+        spacing: 8,
+        runSpacing: 6,
+        children: [
+          for (final target in [2, 3, 4, 8, 12])
             ChoiceChip(
               label: Text('$target rakat'),
               selected: _rakatTarget == target,
@@ -786,59 +907,181 @@ class _SijdaHomeState extends State<SijdaHome> {
                     : const Color(0xFF0F4C3A),
                 fontWeight: FontWeight.w600,
               ),
-              onSelected: _rakat == 0
-                  ? (_) => setState(() => _rakatTarget = target)
+              onSelected: (_rakat == 0 && _manualSajdahs == 0)
+                  ? (_) => setState(() {
+                      _rakatTarget = target;
+                      _selectedPrayer = target == 2
+                          ? 'Fajr'
+                          : target == 3
+                          ? 'Maghrib'
+                          : target == 4
+                          ? 'Dhuhr'
+                          : target == 8
+                          ? 'Tahajjud'
+                          : '';
+                    })
                   : null,
             ),
         ],
       ),
-      const SizedBox(height: 28),
+      const SizedBox(height: 10),
+      Wrap(
+        spacing: 8,
+        runSpacing: 6,
+        children: [
+          ChoiceChip(
+            label: const Text('1 tap = 1 rakat'),
+            selected: !_countBySajdah,
+            onSelected: (_rakat == 0 && _manualSajdahs == 0)
+                ? (_) => setState(() => _countBySajdah = false)
+                : null,
+          ),
+          ChoiceChip(
+            label: const Text('2 taps = 1 rakat (by Sajdah)'),
+            selected: _countBySajdah,
+            onSelected: (_rakat == 0 && _manualSajdahs == 0)
+                ? (_) => setState(() => _countBySajdah = true)
+                : null,
+          ),
+        ],
+      ),
+      const SizedBox(height: 18),
       Center(
-        child: Container(
-          width: 170,
-          height: 170,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: Colors.white,
-            border: Border.all(color: const Color(0xFF0F4C3A), width: 3),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF0F4C3A).withValues(alpha: 0.08),
-                blurRadius: 16,
-                offset: const Offset(0, 4),
+        child: GestureDetector(
+          key: const Key('manual-rakat-circle'),
+          onTap: _manualTargetReached ? null : _recordManualStep,
+          onLongPress: (_rakat == 0 && _manualSajdahs == 0) ? null : _undoManualStep,
+          child: Container(
+            width: 176,
+            height: 176,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: (_rakat == 2 && (_rakatTarget == 0 || _rakatTarget > 2))
+                  ? const Color(0xFFFEF3C7)
+                  : _manualTargetReached
+                  ? const Color(0xFFFDF8EC)
+                  : Colors.white,
+              border: Border.all(
+                color: (_rakat == 2 && (_rakatTarget == 0 || _rakatTarget > 2))
+                    ? const Color(0xFFD97706)
+                    : const Color(0xFF0F4C3A),
+                width: 3,
               ),
-            ],
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            '$_rakat / $_rakatTarget',
-            style: Theme.of(context).textTheme.displayLarge?.copyWith(
-              fontWeight: FontWeight.w800,
-              color: const Color(0xFF0F4C3A),
-              fontSize: 44,
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF0F4C3A).withValues(alpha: 0.08),
+                  blurRadius: 16,
+                  offset: const Offset(0, 4),
+                ),
+              ],
             ),
-            semanticsLabel: '$_rakat of $_rakatTarget rakat recorded',
+            alignment: Alignment.center,
+            padding: const EdgeInsets.all(14),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    _rakatTarget == 0 ? '$_rakat' : '$_rakat / $_rakatTarget',
+                    style: Theme.of(context).textTheme.displayLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: const Color(0xFF0F4C3A),
+                      fontSize: 42,
+                    ),
+                    semanticsLabel: _rakatTarget == 0
+                        ? '$_rakat rakat recorded'
+                        : '$_rakat of $_rakatTarget rakat recorded',
+                  ),
+                  if (_countBySajdah)
+                    Text(
+                      'Sajdah $_manualSajdahs / 2',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFFC5A059),
+                      ),
+                    ),
+                  if (_rakatStartedAt != null)
+                    Text(
+                      _formatDuration(DateTime.now().difference(_rakatStartedAt!)),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF5A6B63),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
-      const SizedBox(height: 24),
+      const SizedBox(height: 6),
+      const Text(
+        'Tap circle anywhere to count · Long-press to undo',
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 12, color: Color(0xFF5A6B63)),
+      ),
+      const SizedBox(height: 12),
+      if (_rakatTarget > 0 && _rakatTarget <= 12)
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            for (var i = 0; i < _rakatTarget; i++)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: i < _rakat
+                      ? const Color(0xFF0F4C3A)
+                      : Colors.white,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: (i + 1 == 2 || i + 1 == _rakatTarget)
+                        ? const Color(0xFFC5A059)
+                        : const Color(0xFFDED8CD),
+                    width: 1.5,
+                  ),
+                ),
+                child: Text(
+                  'R${i + 1}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: i < _rakat
+                        ? Colors.white
+                        : const Color(0xFF0F4C3A),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      if (_rakat == 2 && (_rakatTarget == 0 || _rakatTarget > 2))
+        const Padding(
+          padding: EdgeInsets.only(top: 10),
+          child: Text(
+            'Rakat 2 completed · Middle Tashahhud',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Color(0xFFB45309),
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      const SizedBox(height: 18),
       FilledButton.icon(
-        onPressed: _rakat >= _rakatTarget
-            ? null
-            : () {
-                HapticFeedback.lightImpact();
-                setState(() => _rakat++);
-                if (_rakat >= _rakatTarget) {
-                  HapticFeedback.mediumImpact();
-                }
-              },
+        onPressed: _manualTargetReached ? null : _recordManualStep,
         icon: const Icon(Icons.add),
-        label: const Padding(
-          padding: EdgeInsets.all(16),
-          child: Text('Record one rakat'),
+        label: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Text(
+            _countBySajdah ? 'Record one sajdah' : 'Record one rakat',
+          ),
         ),
       ),
-      if (_rakat >= _rakatTarget)
+      if (_manualTargetReached)
         const Padding(
           padding: EdgeInsets.only(top: 16),
           child: Text(
@@ -851,17 +1094,22 @@ class _SijdaHomeState extends State<SijdaHome> {
         alignment: WrapAlignment.spaceEvenly,
         children: [
           TextButton.icon(
-            onPressed: _rakat == 0 ? null : () => setState(() => _rakat--),
+            onPressed: (_rakat == 0 && _manualSajdahs == 0) ? null : _undoManualStep,
             icon: const Icon(Icons.undo),
-            label: const Text('Undo rakat'),
+            label: Text(_countBySajdah ? 'Undo step' : 'Undo rakat'),
           ),
           TextButton.icon(
-            onPressed: _rakat == 0
+            onPressed: (_rakat == 0 && _manualSajdahs == 0)
                 ? null
                 : () async {
                     if (await _confirm('Reset this rakat session?') &&
                         mounted) {
-                      setState(() => _rakat = 0);
+                      setState(() {
+                        _rakat = 0;
+                        _manualSajdahs = 0;
+                        _rakatStartedAt = null;
+                      });
+                      _syncKeepAwake();
                     }
                   },
             icon: const Icon(Icons.refresh),
@@ -883,10 +1131,9 @@ class _SijdaHomeState extends State<SijdaHome> {
     children: [
       _heading('Qada / Qaza tracker', 'One step at a time, at your own pace.'),
       const Text(
-        'Enter your remaining qada (missed) prayers and fasts. '
-        'In accordance with Islamic jurisprudence (Ayatullah al-Uzma al-Sistani, Islamic Laws Ruling 1370+), '
-        'a person must perform the qada of obligatory prayers and fasts missed. '
-        'This tracker is a personal aid to keep count at your own pace.',
+        'Track your remaining missed (qada/qaza) prayers and fasts at your own pace. '
+        'This tracker is an offline personal aid; consult a scholar of your tradition '
+        'regarding how missed prayers apply to your circumstances.',
       ),
       const SizedBox(height: 16),
       for (final entry in store.balances.entries)
