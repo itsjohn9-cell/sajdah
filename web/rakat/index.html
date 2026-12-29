@@ -146,6 +146,38 @@
     body.focus-active details.panel,
     body.focus-active label.consent { display: none; }
     body.focus-active .preview video { max-height: 150px; }
+    body.night-theme:not(.screen-light) {
+      background: #0a1410; color: #e8f3ee;
+    }
+    body.night-theme:not(.screen-light) .session-summary {
+      background: #0a1410; border-bottom-color: rgba(197, 160, 89, 0.55);
+    }
+    body.night-theme:not(.screen-light) h1,
+    body.night-theme:not(.screen-light) h2,
+    body.night-theme:not(.screen-light) #totals,
+    body.night-theme:not(.screen-light) details.panel summary,
+    body.night-theme:not(.screen-light) .guide-card strong { color: #e5c378; }
+    body.night-theme:not(.screen-light) #status {
+      background: #11221b; border-color: #1e3a2f; color: #e8f3ee;
+    }
+    body.night-theme:not(.screen-light) #session-state,
+    body.night-theme:not(.screen-light) .setup-selectors label,
+    body.night-theme:not(.screen-light) .muted { color: #a7c4b8; }
+    body.night-theme:not(.screen-light) details.panel,
+    body.night-theme:not(.screen-light) button:not(.primary):not(.accent),
+    body.night-theme:not(.screen-light) select,
+    body.night-theme:not(.screen-light) input,
+    body.night-theme:not(.screen-light) textarea {
+      background: #11221b; color: #e8f3ee; border-color: #1e3a2f;
+    }
+    body.night-theme:not(.screen-light) .flow-badge,
+    body.night-theme:not(.screen-light) .guide-card {
+      background: #11221b; color: #cfe2d9; border-color: #1e3a2f;
+    }
+    body.night-theme:not(.screen-light) .flow-badge.active,
+    body.night-theme:not(.screen-light) button.prayer-preset.active {
+      background: #165b47; color: #ffffff; border-color: #4ade80;
+    }
     .guide-card strong { color: var(--primary); display: block; margin-bottom: 4px; }
     .session-summary {
       position: sticky; top: 0; z-index: 4; background: #fbf9f5;
@@ -287,12 +319,6 @@
       <p id="camera-placeholder">Camera off. Tap Start Camera below. In Flat on Mat mode, tracking starts immediately.</p>
       <video id="video" hidden playsinline muted disablepictureinpicture aria-label="Mirrored front camera preview"></video>
     </div>
-    <div class="live-hud" aria-label="Live tracking telemetry">
-      <div class="hud-cell"><span class="hud-label">Posture</span><span class="hud-val" id="hud-posture">unknown</span></div>
-      <div class="hud-cell"><span class="hud-label">Phase</span><span class="hud-val" id="hud-phase">standing</span></div>
-      <div class="hud-cell"><span class="hud-label">Light / Base</span><span class="hud-val" id="hud-light">--</span></div>
-      <div class="hud-cell"><span class="hud-label">Sensor / Src</span><span class="hud-val" id="hud-sensor">prox:off · src:none</span></div>
-    </div>
   </div>
 
   <div class="prayer-presets" aria-label="Prayer presets">
@@ -321,6 +347,7 @@
       <select id="mat-engine">
         <option value="ai">AI Pose + Shadow (default)</option>
         <option value="fast">Fast Shadow / IR (Low battery)</option>
+        <option value="sensors">Hardware Light &amp; Proximity (No camera, Android)</option>
       </select>
     </label>
   </div>
@@ -336,17 +363,17 @@
 
   <div class="secondary-bar" aria-label="Session utilities">
     <button id="focus-mode" aria-pressed="false">Focus view</button>
+    <button id="night-theme" aria-pressed="false">Night theme</button>
     <button id="screen-light" aria-pressed="false" disabled>Turn screen light on</button>
     <button id="audio-cues" aria-pressed="true">Chime: On</button>
     <button id="undo" disabled>Undo rakat</button>
     <button id="resume" disabled>Restart rakat</button>
     <button id="reset">New session</button>
     <button id="calibrate" disabled>Recalibrate</button>
-    <button id="enable-motion" disabled>Motion sensors</button>
   </div>
   <label class="consent" style="margin: 6px 0;">
-    <input type="checkbox" id="record-test-video" aria-describedby="diagnostic-video-privacy">
-    <span>Record diagnostic video locally (optional; off by default, never uploaded)</span>
+    <input type="checkbox" id="auto-screen-light" checked>
+    <span>Auto screen light in dark room (helps camera see when lights are off; stop restores brightness)</span>
   </label>
 
   <details id="placement-guide" class="panel">
@@ -383,8 +410,21 @@
     </div>
   </details>
 
-  <details class="panel">
-    <summary>Session log, sensors &amp; lighting details</summary>
+  <details id="diagnostics-panel" class="panel">
+    <summary>Testing &amp; diagnostics (HUD, sensors &amp; video)</summary>
+    <div class="live-hud" style="border-radius:10px; margin-bottom:8px;" aria-label="Live tracking telemetry">
+      <div class="hud-cell"><span class="hud-label">Posture</span><span class="hud-val" id="hud-posture">unknown</span></div>
+      <div class="hud-cell"><span class="hud-label">Phase</span><span class="hud-val" id="hud-phase">standing</span></div>
+      <div class="hud-cell"><span class="hud-label">Light / Base</span><span class="hud-val" id="hud-light">--</span></div>
+      <div class="hud-cell"><span class="hud-label">Sensor / Src</span><span class="hud-val" id="hud-sensor">prox:off · src:none</span></div>
+    </div>
+    <div class="controls">
+      <button id="enable-motion" disabled>Motion sensors</button>
+    </div>
+    <label class="consent" style="margin: 6px 0;">
+      <input type="checkbox" id="record-test-video" aria-describedby="diagnostic-video-privacy">
+      <span>Record diagnostic video locally (optional; off by default, never uploaded)</span>
+    </label>
     <ol id="history" aria-label="Estimated rakat history"></ol>
     <p id="sensor-status" class="muted" role="status">Sensors off. Camera is required for counting.</p>
     <p id="evidence-status" class="muted">No posture evidence yet.</p>

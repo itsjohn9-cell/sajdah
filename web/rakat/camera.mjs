@@ -161,8 +161,15 @@ let previousRakatCount = 0;
 let audioCuesEnabled = true;
 let audioContext = null;
 let focusMode = false;
+let nightTheme = false;
+let sensorOnlySession = false;
 let lastElapsedMs = 0;
+let userToggledScreenLight = false;
 const PREFS_KEY = "sijda.rakat.prefs.v1";
+
+function isSessionRunning() {
+  return Boolean(stream) || sensorOnlySession;
+}
 
 function getSensitivityMode() {
   const value = $("sensitivity")?.value;
@@ -171,7 +178,12 @@ function getSensitivityMode() {
 
 function getMatEngineMode() {
   const value = $("mat-engine")?.value;
-  return ["ai", "fast"].includes(value) ? value : "ai";
+  return ["ai", "fast", "sensors"].includes(value) ? value : "ai";
+}
+
+function getAutoScreenLight() {
+  const el = $("auto-screen-light");
+  return el && typeof el.checked === "boolean" ? el.checked : true;
 }
 
 function formatElapsed(ms) {
@@ -197,11 +209,17 @@ function loadPreferences() {
       if (["strict", "balanced", "sensitive"].includes(prefs.sensitivity) && $("sensitivity")) {
         $("sensitivity").value = prefs.sensitivity;
       }
-      if (["ai", "fast"].includes(prefs.matEngine) && $("mat-engine")) {
+      if (["ai", "fast", "sensors"].includes(prefs.matEngine) && $("mat-engine")) {
         $("mat-engine").value = prefs.matEngine;
       }
       if (typeof prefs.audioCues === "boolean") {
         audioCuesEnabled = prefs.audioCues;
+      }
+      if (typeof prefs.autoScreenLight === "boolean" && $("auto-screen-light")) {
+        $("auto-screen-light").checked = prefs.autoScreenLight;
+      }
+      if (typeof prefs.nightTheme === "boolean") {
+        nightTheme = prefs.nightTheme;
       }
     }
   } catch {}
@@ -216,6 +234,8 @@ function savePreferences() {
       sensitivity: getSensitivityMode(),
       matEngine: getMatEngineMode(),
       audioCues: audioCuesEnabled,
+      autoScreenLight: getAutoScreenLight(),
+      nightTheme,
     }));
   } catch {}
 }
@@ -634,7 +654,7 @@ function getSensorData(time) {
   return sensors;
 }
 
-function setScreenLight(enabled) {
+function setScreenLight(enabled, autoActivated = false) {
   screenLight = enabled;
   document.body.classList.toggle("screen-light", enabled);
   lightButton.setAttribute("aria-pressed", String(enabled));
@@ -656,8 +676,8 @@ function setScreenLight(enabled) {
   }
   lightStatus.textContent = enabled
     ? window.SijdaLighting
-      ? "Steady white screen enabled with temporary Android brightness. Limited range; stop restores brightness."
-      : "Steady white screen enabled. This browser cannot raise display brightness; adjust it manually if comfortable."
+      ? `${autoActivated ? "Low room light detected — steady" : "Steady"} white screen enabled with temporary Android brightness. Limited range; stop restores brightness.`
+      : `${autoActivated ? "Low room light detected — steady" : "Steady"} white screen enabled. This browser cannot raise display brightness; adjust it manually if comfortable.`
     : "Screen light off. This can help nearby, but cannot guarantee tracking in darkness. Uses extra battery.";
 }
 
@@ -677,6 +697,12 @@ function sampleFrameLuminance(time, forcePerFrame = false) {
       const condition = lightingMonitor.observe(pixels);
       if (calibrating && baselineCondition === null) {
         baselineCondition = condition;
+      }
+      if (condition === "dim" && !screenLight && !userToggledScreenLight &&
+          getAutoScreenLight() && counter.sajdahs === 0 &&
+          counter.phase !== "between" && counter.phase !== "exit" &&
+          !poseEvidence.occludedSince) {
+        setScreenLight(true, true);
       }
       if (lightingStatus) {
         lightingStatus.textContent = condition === "dim"
@@ -751,12 +777,13 @@ function render() {
     if (rakat.sources?.length) entry.textContent += ` · evidence: ${rakat.sources.join(", ")}`;
     return entry;
   }));
-  $("stop").disabled = !stream && !starting;
-  $("start").disabled = Boolean(stream) || starting || counter.complete;
-  $("target").disabled = Boolean(stream) || starting || counter.rakats.length > 0 || counter.sajdahs > 0;
+  const running = isSessionRunning();
+  $("stop").disabled = !running && !starting;
+  $("start").disabled = running || starting || counter.complete;
+  $("target").disabled = running || starting || counter.rakats.length > 0 || counter.sajdahs > 0;
   $("placement").disabled = $("target").disabled;
   $("calibrate").disabled = !stream;
-  $("resume").disabled = !stream || !calibration || !counter.paused;
+  $("resume").disabled = !running || !calibration || !counter.paused;
   $("undo").disabled = counter.rakats.length === 0;
   if ($("start-mat")) {
     $("start-mat").hidden = !stream || !calibrating;
@@ -764,13 +791,18 @@ function render() {
   lightButton.disabled = !stream;
   video.hidden = !stream;
   $("camera-placeholder").hidden = Boolean(stream);
-  const activeSensors = ["camera"];
+  if ($("camera-placeholder") && sensorOnlySession) {
+    $("camera-placeholder").textContent = "Hardware sensor-only mode active (camera off; counting from room light & proximity).";
+  } else if ($("camera-placeholder") && !stream) {
+    $("camera-placeholder").textContent = "Camera off. Tap Start Camera below. In Flat on Mat mode, tracking starts immediately.";
+  }
+  const activeSensors = sensorOnlySession ? ["hardware light/proximity"] : ["camera"];
   if (typeof latestSensors.proximity === "boolean") activeSensors.push("proximity");
   if (Number.isFinite(latestSensors.lux)) activeSensors.push(`light (${Math.round(latestSensors.lux)} lux; guidance only)`);
   if (orientation !== "unknown") activeSensors.push("orientation");
   if (Number.isFinite(latestSensors.acceleration)) activeSensors.push("accelerometer");
   if (Number.isFinite(latestSensors.rotationRate)) activeSensors.push("gyroscope");
-  $("sensor-status").textContent = !stream ? "Sensors off. Camera is required for counting."
+  $("sensor-status").textContent = !running ? "Sensors off. Camera is required for counting."
     : `${sensorError || `Available: ${activeSensors.join(", ")}.`} Mode: ${calibration?.mode || "setup"}. Sensor-assisted v3.${
       Number.isFinite(latestSensors.lux) && latestSensors.lux < 10
         ? " Low ambient-light reading; inspect the preview or add room light." : ""}`;
@@ -781,7 +813,7 @@ function render() {
   $("session-state").textContent = counter.complete
     ? "Target reached. Review the estimates below and report whether they were right."
     : starting ? "Starting camera. Not tracking yet."
-      : !stream ? "Not tracking. Any estimates below are retained until you leave or start a new session."
+      : !running ? "Not tracking. Any estimates below are retained until you leave or start a new session."
         : calibrating ? "Setup in progress. Counting starts only after calibration."
           : counter.paused ? "Tracking paused. No new counts are being added."
             : "Tracking active. Counts below are estimates; review after your test.";
@@ -813,7 +845,7 @@ function render() {
     currentSajdahs: counter.sajdahs,
     target: counter.target,
     phase: counter.phase,
-    active: Boolean(stream) && !calibrating,
+    active: running && !calibrating,
     paused: counter.paused,
     complete: counter.complete,
   });
@@ -862,7 +894,12 @@ function render() {
     $("focus-mode").textContent = focusMode ? "Exit focus" : "Focus view";
     $("focus-mode").setAttribute("aria-pressed", String(focusMode));
   }
+  if ($("night-theme")) {
+    $("night-theme").textContent = nightTheme ? "Day theme" : "Night theme";
+    $("night-theme").setAttribute("aria-pressed", String(nightTheme));
+  }
   document.body?.classList?.toggle("focus-active", focusMode);
+  document.body?.classList?.toggle("night-theme", nightTheme);
 
   if (typeof document !== "undefined" && typeof document.querySelectorAll === "function") {
     const badges = document.querySelectorAll(".flow-badge");
@@ -898,6 +935,7 @@ function stop(message = "Camera stopped. Review your estimates before continuing
   cancelAnimationFrame(frame);
   if (stream) stream.getTracks().forEach(track => track.stop());
   stream = null;
+  sensorOnlySession = false;
   video.srcObject = null;
   if (detector) detector.close();
   detector = null;
@@ -909,7 +947,27 @@ function stop(message = "Camera stopped. Review your estimates before continuing
 }
 
 async function start() {
-  if (starting || stream || counter.complete) return;
+  if (starting || isSessionRunning() || counter.complete) return;
+  const isMatPlacement = $("placement")?.value === "mat";
+  const engine = getMatEngineMode();
+  if (isMatPlacement && engine === "sensors" && window.SijdaSensors) {
+    sensorError = "";
+    setSensorsEnabled(true);
+    if (!sensorError) {
+      sensorOnlySession = true;
+      cameraStartedAt ??= performance.now();
+      userToggledScreenLight = false;
+      lastInference = 0;
+      lastLightSample = null;
+      lastLuminance = null;
+      getSensorData(cameraStartedAt);
+      activateMatTracking("Hardware light & proximity tracking active (no camera used).");
+      render();
+      frame = requestAnimationFrame(loop);
+      return;
+    }
+    sensorError = "Hardware sensors unavailable; falling back to Fast Camera Shadow mode.";
+  }
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
     status("Camera unavailable. Open Sajdah over HTTPS in a camera-enabled browser. Manual counting remains available.");
     return;
@@ -917,8 +975,7 @@ async function start() {
   starting = true;
   const token = ++generation;
   render();
-  const isMatPlacement = $("placement")?.value === "mat";
-  const fastShadowMode = isMatPlacement && getMatEngineMode() === "fast";
+  const fastShadowMode = isMatPlacement && (engine === "fast" || (engine === "sensors" && !window.SijdaSensors));
   status(fastShadowMode
     ? "Requesting the front camera for Fast Shadow / IR mat tracking..."
     : "Loading the on-device pose model and requesting the front camera...");
@@ -961,6 +1018,7 @@ async function start() {
     if (token !== generation) return;
     cameraStartedAt ??= performance.now();
     sensorError = "";
+    userToggledScreenLight = false;
     setSensorsEnabled(true);
     getSensorData(cameraStartedAt);
     startRecording(stream);
@@ -1026,10 +1084,10 @@ function startMatTracking() {
 }
 
 function loop(time) {
-  if (!stream || !detector) return;
+  if (!sensorOnlySession && (!stream || !detector)) return;
   try {
     frameWaitSince ??= time;
-    if (time - (lastInference || frameWaitSince) > 1500) {
+    if (!sensorOnlySession && time - (lastInference || frameWaitSince) > 1500) {
       if (calibrating) {
         calibrationSince = null;
         baseline = null;
@@ -1041,18 +1099,25 @@ function loop(time) {
         render();
       }
     }
-    if (video.readyState >= 2 && video.currentTime !== lastVideoTime && time - lastInference >= 100) {
-      lastVideoTime = video.currentTime;
+    const sensorDue = sensorOnlySession && time - lastInference >= 100;
+    const cameraDue = !sensorOnlySession && video.readyState >= 2 && video.currentTime !== lastVideoTime && time - lastInference >= 100;
+    if (sensorDue || cameraDue) {
+      if (cameraDue) lastVideoTime = video.currentTime;
       lastInference = time;
       const isMatActive = calibration?.mode === "mat" || $("placement")?.value === "mat";
-      const luminance = sampleFrameLuminance(time, isMatActive);
-      const result = detector.detectForVideo(video, time);
-      const { pose: points, isMultiple } = selectPrimaryPose(result.landmarks, { matMode: isMatActive });
-      cameraFrames++;
-      lastPoseCount = Array.isArray(result.landmarks) ? result.landmarks.length : 0;
-      if (points) poseFrames++;
-      else noPoseFrames++;
       const sensorData = getSensorData(time);
+      const luminance = sensorOnlySession
+        ? (Number.isFinite(sensorData.lux) ? Math.min(255, Math.max(0, sensorData.lux * 2)) : null)
+        : sampleFrameLuminance(time, isMatActive);
+      if (luminance !== null && sensorOnlySession) lastLuminance = luminance;
+      const result = sensorOnlySession ? { landmarks: [] } : detector.detectForVideo(video, time);
+      const { pose: points, isMultiple } = selectPrimaryPose(result.landmarks, { matMode: isMatActive });
+      if (!sensorOnlySession) {
+        cameraFrames++;
+        lastPoseCount = Array.isArray(result.landmarks) ? result.landmarks.length : 0;
+        if (points) poseFrames++;
+        else noPoseFrames++;
+      }
       const inMatStartupSettle = Boolean(calibration?.matAutoStart) && (time - matStartedAt < 2000);
       if (inMatStartupSettle) {
         // Re-anchor flat orientation while user sets the phone onto the mat after tapping Start.
@@ -1063,9 +1128,10 @@ function loop(time) {
         if (calibrationPitch === null && Number.isFinite(devicePitch)) calibrationPitch = devicePitch;
         if (calibrationRoll === null && Number.isFinite(deviceRoll)) calibrationRoll = deviceRoll;
       }
+      const angleLimit = isMatActive ? 22 : 15;
       const changedAngle = !inMatStartupSettle && calibration && Number.isFinite(calibrationPitch) && Number.isFinite(devicePitch) &&
-        (Math.abs(devicePitch - calibrationPitch) > 15 ||
-          (Number.isFinite(deviceRoll) && Number.isFinite(calibrationRoll) && Math.abs(deviceRoll - calibrationRoll) > 15));
+        (Math.abs(devicePitch - calibrationPitch) > angleLimit ||
+          (Number.isFinite(deviceRoll) && Number.isFinite(calibrationRoll) && Math.abs(deviceRoll - calibrationRoll) > angleLimit));
       if (!inMatStartupSettle && motionFilter.isSustainedMotion(sensorData, changedAngle, time)) {
         resetEvidence();
         calibrationSince = null;
@@ -1160,14 +1226,18 @@ function loop(time) {
       } else if (counter.paused && !counter.complete &&
                  counter.reason === "Phone moved. Recalibrate before continuing; completed estimates are kept." &&
                  $("placement")?.value === "mat") {
-        // Auto-resume Mat tracking once the phone stays still again for >= 1.0s
+        // Auto-resume Mat tracking in-place once the phone stays still again for >= 1.0s
         if (!motionFilter.isSustainedMotion(sensorData, false, time)) {
           motionClearFrames++;
           if (motionClearFrames >= 10) {
             motionClearFrames = 0;
-            activateMatTracking("Phone settled. Mat tracking resumed; completed estimates kept.");
+            motionFilter.reset();
+            calibration = { ...DEFAULT_MAT_CALIBRATION, matAutoStart: true };
             calibrationPitch = devicePitch;
             calibrationRoll = deviceRoll;
+            counter.paused = false;
+            counter.reason = "";
+            status("Phone settled. Mat tracking resumed; progress kept.");
             render();
           }
         } else {
@@ -1306,6 +1376,11 @@ $("focus-mode")?.addEventListener("click", () => {
   focusMode = !focusMode;
   render();
 });
+$("night-theme")?.addEventListener("click", () => {
+  nightTheme = !nightTheme;
+  savePreferences();
+  render();
+});
 $("placement")?.addEventListener("change", () => {
   savePreferences();
   render();
@@ -1332,8 +1407,15 @@ if (typeof document !== "undefined" && typeof document.querySelectorAll === "fun
     });
   });
 }
+$("auto-screen-light")?.addEventListener("change", () => {
+  savePreferences();
+  render();
+});
 lightButton.addEventListener("click", () => {
-  if (stream) setScreenLight(!screenLight);
+  if (stream) {
+    userToggledScreenLight = true;
+    setScreenLight(!screenLight);
+  }
 });
 $("stop").addEventListener("click", () => stop());
 $("calibrate").addEventListener("click", () => {
@@ -1402,13 +1484,13 @@ $("enable-motion").addEventListener("click", async () => {
   }
 });
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden && (stream || starting)) {
+  if (document.hidden && (isSessionRunning() || starting)) {
     pauseForInterruption("Page hidden: camera stopped. Recalibrate before continuing.");
     stop("Page hidden: camera stopped. Recalibrate before continuing.");
   }
 });
 window.addEventListener("pagehide", () => {
-  if (stream || starting) pauseForInterruption("Page closed: camera stopped.");
+  if (isSessionRunning() || starting) pauseForInterruption("Page closed: camera stopped.");
   stop();
 });
 window.addEventListener("message", event => {
@@ -1461,7 +1543,7 @@ export function openReviewPanel() {
 const doneReviewBtn = $("done-review");
 if (doneReviewBtn) {
   doneReviewBtn.addEventListener("click", () => {
-    if (stream || starting) stop("Session finished for review. Check your test results below.");
+    if (isSessionRunning() || starting) stop("Session finished for review. Check your test results below.");
     openReviewPanel();
   });
 }

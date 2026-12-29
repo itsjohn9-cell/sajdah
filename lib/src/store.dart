@@ -39,6 +39,7 @@ class SijdaStore extends ChangeNotifier {
   TasbeehMode mode = TasbeehMode.guided;
   bool guidedBeep = true;
   bool vibrationBeep = true;
+  bool darkTheme = false;
   FreeBeepMode freeBeepMode = FreeBeepMode.off;
   int freeBeepInterval = 100;
   int get activeCount => mode == TasbeehMode.guided ? guidedCount : tasbeeh;
@@ -88,6 +89,8 @@ class SijdaStore extends ChangeNotifier {
       if (decoded['guidedBeep'] is! bool ||
           (decoded.containsKey('vibrationBeep') &&
               decoded['vibrationBeep'] is! bool) ||
+          (decoded.containsKey('darkTheme') &&
+              decoded['darkTheme'] is! bool) ||
           !FreeBeepMode.values.any(
             (mode) => mode.name == decoded['freeBeepMode'],
           )) {
@@ -95,6 +98,7 @@ class SijdaStore extends ChangeNotifier {
       }
       store.guidedBeep = decoded['guidedBeep'] as bool;
       store.vibrationBeep = (decoded['vibrationBeep'] as bool?) ?? true;
+      store.darkTheme = (decoded['darkTheme'] as bool?) ?? false;
       store.freeBeepMode = FreeBeepMode.values.byName(
         decoded['freeBeepMode'] as String,
       );
@@ -123,6 +127,7 @@ class SijdaStore extends ChangeNotifier {
       'mode': mode.name,
       'guidedBeep': guidedBeep,
       'vibrationBeep': vibrationBeep,
+      'darkTheme': darkTheme,
       'freeBeepMode': freeBeepMode.name,
       'freeBeepInterval': freeBeepInterval,
       'balances': _balances,
@@ -175,6 +180,7 @@ class SijdaStore extends ChangeNotifier {
 
     var newGuidedBeep = true;
     var newVibrationBeep = true;
+    var newDarkTheme = false;
     var newFreeBeepMode = FreeBeepMode.off;
     var newInterval = 100;
     if (version == 3) {
@@ -185,8 +191,13 @@ class SijdaStore extends ChangeNotifier {
           decoded['vibrationBeep'] is! bool) {
         throw const FormatException('Invalid vibration beep setting in backup.');
       }
+      if (decoded.containsKey('darkTheme') &&
+          decoded['darkTheme'] is! bool) {
+        throw const FormatException('Invalid theme setting in backup.');
+      }
       newGuidedBeep = decoded['guidedBeep'] as bool;
       newVibrationBeep = (decoded['vibrationBeep'] as bool?) ?? true;
+      newDarkTheme = (decoded['darkTheme'] as bool?) ?? false;
       final rawFreeBeepMode = decoded['freeBeepMode'];
       if (rawFreeBeepMode is! String ||
           !FreeBeepMode.values.any((mode) => mode.name == rawFreeBeepMode)) {
@@ -214,6 +225,7 @@ class SijdaStore extends ChangeNotifier {
       newMode: newMode,
       newGuidedBeep: newGuidedBeep,
       newVibrationBeep: newVibrationBeep,
+      newDarkTheme: newDarkTheme,
       newFreeBeepMode: newFreeBeepMode,
       newInterval: newInterval,
       balances: newBalances,
@@ -271,6 +283,8 @@ class SijdaStore extends ChangeNotifier {
     );
   }
 
+  Future<void> setDarkTheme(bool value) => _save(newDarkTheme: value);
+
   Future<void> setBalance(String name, int value) {
     if (!_balances.containsKey(name) || value < 0 || value > 1000000) {
       throw ArgumentError('Balance must be between 0 and 1,000,000.');
@@ -284,6 +298,7 @@ class SijdaStore extends ChangeNotifier {
     TasbeehMode? newMode,
     bool? newGuidedBeep,
     bool? newVibrationBeep,
+    bool? newDarkTheme,
     FreeBeepMode? newFreeBeepMode,
     int? newInterval,
     Map<String, int>? balances,
@@ -307,6 +322,7 @@ class SijdaStore extends ChangeNotifier {
           'mode': (newMode ?? mode).name,
           'guidedBeep': newGuidedBeep ?? guidedBeep,
           'vibrationBeep': newVibrationBeep ?? vibrationBeep,
+          'darkTheme': newDarkTheme ?? darkTheme,
           'freeBeepMode': (newFreeBeepMode ?? freeBeepMode).name,
           'freeBeepInterval': newInterval ?? freeBeepInterval,
           'balances': balances ?? _balances,
@@ -317,6 +333,7 @@ class SijdaStore extends ChangeNotifier {
       mode = newMode ?? mode;
       guidedBeep = newGuidedBeep ?? guidedBeep;
       vibrationBeep = newVibrationBeep ?? vibrationBeep;
+      darkTheme = newDarkTheme ?? darkTheme;
       freeBeepMode = newFreeBeepMode ?? freeBeepMode;
       freeBeepInterval = newInterval ?? freeBeepInterval;
       if (balances != null) {

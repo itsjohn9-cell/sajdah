@@ -79,6 +79,7 @@ class _TasbeehPageState extends State<TasbeehPage> {
   bool _speechEnabled = false;
   bool _initializingSpeech = false;
   bool _isListening = false;
+  bool _pulse = false;
   DateTime? _lastHeardTime;
 
   Future<void> _initSpeech() async {
@@ -238,8 +239,14 @@ class _TasbeehPageState extends State<TasbeehPage> {
       return _buildPipView(context, store, guided, complete, enabled);
     }
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bg = isDark ? const Color(0xFF0A1410) : const Color(0xFFFBF9F5);
+    final cardSurface = isDark ? const Color(0xFF11221B) : Colors.white;
+    final textPrimary = isDark ? const Color(0xFFE8F3EE) : _ink;
+    final emeraldAccent = isDark ? const Color(0xFF4ADE80) : sajdaEmerald;
+
     return ColoredBox(
-      color: const Color(0xFFFBF9F5),
+      color: bg,
       child: LayoutBuilder(
         builder: (context, constraints) => SingleChildScrollView(
           child: ConstrainedBox(
@@ -425,59 +432,68 @@ class _TasbeehPageState extends State<TasbeehPage> {
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            SizedBox(
-                              width: math.min(280, constraints.maxWidth - 64),
-                              height: math.min(280, constraints.maxWidth - 64),
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: Colors.white,
-                                  border: Border.all(
-                                    color: sajdaGold,
-                                    width: 3.5,
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: sajdaEmerald.withValues(
-                                        alpha: 0.08,
-                                      ),
-                                      blurRadius: 20,
-                                      offset: const Offset(0, 6),
+                            AnimatedScale(
+                              scale: _pulse ? 1.04 : 1.0,
+                              duration: const Duration(milliseconds: 85),
+                              onEnd: () {
+                                if (_pulse && mounted) {
+                                  setState(() => _pulse = false);
+                                }
+                              },
+                              child: SizedBox(
+                                width: math.min(280, constraints.maxWidth - 64),
+                                height: math.min(280, constraints.maxWidth - 64),
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: cardSurface,
+                                    border: Border.all(
+                                      color: sajdaGold,
+                                      width: 3.5,
                                     ),
-                                  ],
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(24),
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        child: Text(
-                                          '${guided ? store.stageCount : store.tasbeeh}',
-                                          style: const TextStyle(
-                                            fontSize: 64,
-                                            fontWeight: FontWeight.w600,
-                                            color: _ink,
-                                          ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: sajdaEmerald.withValues(
+                                          alpha: 0.08,
                                         ),
+                                        blurRadius: 20,
+                                        offset: const Offset(0, 6),
                                       ),
-                                      if (guided)
-                                        Flexible(
-                                          child: FittedBox(
-                                            fit: BoxFit.scaleDown,
-                                            child: Text(
-                                              store.arabicDhikr,
-                                              textDirection: TextDirection.rtl,
-                                              style: const TextStyle(
-                                                fontSize: 36,
-                                                fontWeight: FontWeight.w600,
-                                                color: sajdaEmerald,
-                                              ),
+                                    ],
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(24),
+                                    child: Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Text(
+                                            '${guided ? store.stageCount : store.tasbeeh}',
+                                            style: TextStyle(
+                                              fontSize: 64,
+                                              fontWeight: FontWeight.w600,
+                                              color: textPrimary,
                                             ),
                                           ),
                                         ),
-                                    ],
+                                        if (guided)
+                                          Flexible(
+                                            child: FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              child: Text(
+                                                store.arabicDhikr,
+                                                textDirection: TextDirection.rtl,
+                                                style: TextStyle(
+                                                  fontSize: 36,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: emeraldAccent,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
@@ -492,7 +508,9 @@ class _TasbeehPageState extends State<TasbeehPage> {
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 color: _isListening
-                                    ? sajdaEmerald
+                                    ? emeraldAccent
+                                    : isDark
+                                    ? const Color(0xFFE5C378)
                                     : const Color(0xFF9A522A),
                                 fontStyle: FontStyle.italic,
                                 fontWeight: _isListening
@@ -508,7 +526,7 @@ class _TasbeehPageState extends State<TasbeehPage> {
                                         '${store.dhikr} · ${store.stageCount}/${store.stageTarget} · ${store.guidedCount}/100 total'
                                   : 'Free count · No session target',
                               textAlign: TextAlign.center,
-                              style: const TextStyle(color: _ink, height: 1.5),
+                              style: TextStyle(color: textPrimary, height: 1.5),
                             ),
                           ],
                         ),
@@ -646,6 +664,7 @@ class _TasbeehPageState extends State<TasbeehPage> {
   }
 
   Future<void> _increment(BuildContext context) async {
+    if (mounted) setState(() => _pulse = true);
     await triggerTasbeehIncrement(
       store: widget.store,
       playBeep: widget.playBeep,

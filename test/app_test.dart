@@ -454,4 +454,36 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'Night theme toggle persists, and Rakat completion links cleanly to 34-33-33 Tasbeeh',
+    (tester) async {
+      final store = SijdaStore(MemoryStorage());
+      await tester.pumpWidget(SijdaApp(store: store));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('theme-toggle-button')));
+      await tester.pumpAndSettle();
+      expect(store.darkTheme, isTrue);
+
+      await openTab(tester, 'Rakat');
+      await tester.ensureVisible(find.text('Record one rakat'));
+      await tester.tap(find.text('Record one rakat'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Record one rakat'));
+      await tester.pumpAndSettle();
+
+      final toTasbeeh = find.byKey(const Key('continue-to-tasbeeh'));
+      await tester.ensureVisible(toTasbeeh);
+      await tester.tap(toTasbeeh);
+      await tester.pumpAndSettle();
+      expect(find.text('Tasbeeh Counter'), findsOneWidget);
+      expect(find.textContaining('Allahu Akbar'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('tasbeeh-count-area')));
+      await tester.pumpAndSettle();
+      expect(store.guidedCount, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

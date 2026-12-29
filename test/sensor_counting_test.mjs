@@ -301,4 +301,12 @@ test("matMode bridges brief (<=400ms) unknown dropouts during Sajdah and support
   const evidence = new PoseEvidence();
   const headlessShoulders = buildSyntheticPose({ headVis: 0.1, shoulderY: 0.58, shoulderSpan: 0.45, hipVis: 0.1 });
   assert.equal(evidence.observe(headlessShoulders, mat, { luminance: 38, settled: true }, 1000).posture, "sajdah");
+
+  // Bridge jittered sitting frames in 'between' phase (233ms sitting -> 117ms unknown -> 117ms sitting)
+  c.observe("sitting", 3000);
+  c.observe("sitting", 3200);
+  c.observe("unknown", 3320);
+  c.observe("sitting", 3420);
+  c.observe("sitting", 3580);
+  assert.equal(c.phase, "secondSajdah");
 });

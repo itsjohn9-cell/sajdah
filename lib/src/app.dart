@@ -259,6 +259,20 @@ class _SijdaHomeState extends State<SijdaHome> {
                   )
                 : null,
             actions: [
+              IconButton(
+                key: const Key('theme-toggle-button'),
+                tooltip: store.darkTheme
+                    ? 'Switch to Day theme'
+                    : 'Switch to Night / Mosque theme',
+                onPressed: store.saving
+                    ? null
+                    : () => store.setDarkTheme(!store.darkTheme),
+                icon: Icon(
+                  store.darkTheme
+                      ? Icons.light_mode_outlined
+                      : Icons.dark_mode_outlined,
+                ),
+              ),
               if (_tab == 2)
                 IconButton(
                   tooltip: 'Picture-in-Picture',
@@ -826,8 +840,20 @@ class _SijdaHomeState extends State<SijdaHome> {
                 key: const Key('open-automatic-rakat'),
                 onPressed: () => Navigator.of(context).push<void>(
                   MaterialPageRoute(
-                    builder: (context) => Scaffold(
-                      appBar: AppBar(title: const Text('Automatic rakat')),
+                    builder: (routeContext) => Scaffold(
+                      appBar: AppBar(
+                        title: const Text('Automatic rakat'),
+                        actions: [
+                          TextButton.icon(
+                            onPressed: () {
+                              Navigator.of(routeContext).pop();
+                              setState(() => _tab = 2);
+                            },
+                            icon: const Icon(Icons.touch_app_outlined, size: 18),
+                            label: const Text('Tasbeeh (34·33·33)'),
+                          ),
+                        ],
+                      ),
                       body: const SafeArea(child: AutoRakat()),
                     ),
                   ),
@@ -956,14 +982,22 @@ class _SijdaHomeState extends State<SijdaHome> {
             height: 176,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: (_rakat == 2 && (_rakatTarget == 0 || _rakatTarget > 2))
-                  ? const Color(0xFFFEF3C7)
-                  : _manualTargetReached
-                  ? const Color(0xFFFDF8EC)
-                  : Colors.white,
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? ((_rakat == 2 && (_rakatTarget == 0 || _rakatTarget > 2))
+                      ? const Color(0xFF3F2B0D)
+                      : _manualTargetReached
+                      ? const Color(0xFF1A3429)
+                      : const Color(0xFF11221B))
+                  : ((_rakat == 2 && (_rakatTarget == 0 || _rakatTarget > 2))
+                      ? const Color(0xFFFEF3C7)
+                      : _manualTargetReached
+                      ? const Color(0xFFFDF8EC)
+                      : Colors.white),
               border: Border.all(
                 color: (_rakat == 2 && (_rakatTarget == 0 || _rakatTarget > 2))
                     ? const Color(0xFFD97706)
+                    : Theme.of(context).brightness == Brightness.dark
+                    ? const Color(0xFF4ADE80)
                     : const Color(0xFF0F4C3A),
                 width: 3,
               ),
@@ -986,7 +1020,9 @@ class _SijdaHomeState extends State<SijdaHome> {
                     _rakatTarget == 0 ? '$_rakat' : '$_rakat / $_rakatTarget',
                     style: Theme.of(context).textTheme.displayLarge?.copyWith(
                       fontWeight: FontWeight.w800,
-                      color: const Color(0xFF0F4C3A),
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? const Color(0xFFE8F3EE)
+                          : const Color(0xFF0F4C3A),
                       fontSize: 42,
                     ),
                     semanticsLabel: _rakatTarget == 0
@@ -1081,7 +1117,7 @@ class _SijdaHomeState extends State<SijdaHome> {
           ),
         ),
       ),
-      if (_manualTargetReached)
+      if (_manualTargetReached) ...[
         const Padding(
           padding: EdgeInsets.only(top: 16),
           child: Text(
@@ -1089,6 +1125,14 @@ class _SijdaHomeState extends State<SijdaHome> {
             'not confirmation of prayer validity.',
           ),
         ),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          key: const Key('continue-to-tasbeeh'),
+          onPressed: () => setState(() => _tab = 2),
+          icon: const Icon(Icons.touch_app_outlined),
+          label: const Text('Continue to Tasbeeh (34·33·33)'),
+        ),
+      ],
       const SizedBox(height: 12),
       Wrap(
         alignment: WrapAlignment.spaceEvenly,

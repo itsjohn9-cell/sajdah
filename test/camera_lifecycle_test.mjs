@@ -925,3 +925,96 @@ test("Fast Shadow / IR mat engine skips ML model, Focus view toggles, and elapse
   await app.click("done-review");
   assert.equal(app.classes.has("focus-active"), false);
 });
+
+test("Regression Dec 29 (74cadef7): dark room auto-enables screen light, mat bounce preserves Sajdah 1, and jittery Jalsah advances", async () => {
+  const sensors = {
+    orientationAvailable: true, pitch: 0, roll: 0,
+    accelerationAvailable: true, acceleration: 0, gyroscopeAvailable: true, rotationRate: 0,
+  };
+  const app = await harness({ nativeLighting: true, nativeSensors: sensors });
+  app.element("placement").value = "mat";
+  app.element("auto-screen-light").checked = true;
+  app.setPixels(15);
+  await app.click("start");
+
+  // Two 1 Hz dim samples auto-enable Screen Light & native Android brightness
+  const drive = driver(app);
+  drive.hold("unknown", 2100);
+  assert.equal(app.classes.has("screen-light"), true);
+  assert.equal(app.brightnessRequests.at(-1), true);
+  app.setPixels(110); // Screen light now illuminates user face/torso
+
+  // Sajdah 1 commits cleanly
+  drive.hold("sajdah", 500);
+  assert.equal(app.module.namespace.feedbackSnapshot().detectedSajdahs, 1);
+
+  // Brief mat bounce (>= 300ms) pauses then settles stationary -> must resume WITHOUT wiping Sajdah 1!
+  sensors.acceleration = 3.2;
+  drive.hold("unknown", 400);
+  assert.match(app.element("status").textContent, /Phone moved/);
+  sensors.acceleration = 0;
+  drive.hold("unknown", 1100);
+  assert.match(app.element("session-state").textContent, /Tracking active/);
+  assert.equal(app.module.namespace.feedbackSnapshot().detectedSajdahs, 1);
+
+  // Jittery Jalsah (sitting 200ms -> unknown 100ms -> sitting 200ms) advances smoothly to Sajdah 2
+  drive.hold("sitting", 200);
+  drive.hold("unknown", 100);
+  drive.hold("sitting", 200);
+  drive.hold("sajdah", 700);
+  drive.hold("sitting", 500);
+  assert.equal(app.module.namespace.feedbackSnapshot().detectedRakat, 1);
+
+  // Complete Rakat 2 cleanly
+  drive.hold("sitting", 1100);
+  drive.hold("sajdah", 500);
+  drive.hold("sitting", 500);
+  drive.hold("sajdah", 700);
+  drive.hold("sitting", 500);
+  assert.equal(app.module.namespace.feedbackSnapshot().detectedRakat, 2);
+  assert.equal(app.brightnessRequests.at(-1), false);
+});
+
+test("Night theme toggles and Hardware Sensor-Only engine tracks without camera permission or stream", async () => {
+  const sensors = {
+    lightAvailable: true, lux: 40,
+    proximityAvailable: true, proximityDistance: 5, proximityMaxRange: 5,
+    orientationAvailable: true, pitch: 0, roll: 0,
+  };
+  const app = await harness({ denied: true, nativeSensors: sensors });
+  app.click("night-theme");
+  assert.equal(app.classes.has("night-theme"), true);
+  assert.equal(app.element("night-theme").textContent, "Day theme");
+
+  app.element("placement").value = "mat";
+  app.element("mat-engine").value = "sensors";
+  await app.click("start");
+
+  // Starts without touching camera getUserMedia or MediaPipe
+  assert.equal(app.element("video").srcObject, null);
+  assert.deepEqual(app.sensorRequests, [true]);
+  assert.match(app.element("camera-placeholder").textContent, /Hardware sensor-only/);
+  assert.match(app.element("session-state").textContent, /Tracking active/);
+
+  let time = 0;
+  const runLux = (lux, proxDist, ms) => {
+    sensors.lux = lux;
+    sensors.proximityDistance = proxDist;
+    for (let e = 0; e <= ms; e += 100) {
+      time += 100;
+      app.frame(time);
+    }
+  };
+
+  runLux(40, 5, 2100);
+  for (let r = 0; r < 2; r++) {
+    runLux(5, 0, 800);
+    runLux(40, 5, 700);
+    runLux(5, 0, 800);
+    runLux(40, 5, 700);
+    if (r === 0) runLux(40, 5, 1500);
+  }
+
+  assert.equal(app.module.namespace.feedbackSnapshot().detectedRakat, 2);
+  assert.equal(app.sensorRequests.at(-1), false);
+});

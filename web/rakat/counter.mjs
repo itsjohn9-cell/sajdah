@@ -32,6 +32,7 @@ export class RakatCounter {
     this.observed = {};
     this.sources = new Set();
     this.pendingSajdah = null;
+    this.pendingSeparator = null;
   }
 
   get complete() { return this.rakats.length === this.target; }
@@ -50,6 +51,9 @@ export class RakatCounter {
     this.lastTime = time;
     const candidate = this.adaptive && posture === "unknown" && evidence.released === true
       ? "released" : posture;
+    const isMatSepCandidate = this.matMode &&
+      (this.phase === "between" || this.phase === "exit") &&
+      (candidate === "sitting" || candidate === "standing" || candidate === "released");
     if (candidate === "sajdah") {
       if (this.candidate === "sajdah") {
         this.pendingSajdah = { activeMs: time - this.since, lastTime: time };
@@ -64,6 +68,24 @@ export class RakatCounter {
         this.since = time;
         this.pendingSajdah = { activeMs: 0, lastTime: time };
       }
+      if (this.pendingSeparator && (!this.matMode || time - this.pendingSeparator.lastTime > 400)) {
+        this.pendingSeparator = null;
+      }
+    } else if (isMatSepCandidate) {
+      if (this.candidate === candidate) {
+        this.pendingSeparator = { activeMs: time - this.since, lastTime: time, posture: candidate };
+      } else if (this.pendingSeparator && time - this.pendingSeparator.lastTime <= 400) {
+        // Bridge brief (<= 400ms) dropouts or pose jitter while rising into Jalsah / Tashahhud
+        this.candidate = candidate;
+        this.since = time - this.pendingSeparator.activeMs;
+        this.pendingSeparator.lastTime = time;
+        this.pendingSeparator.posture = candidate;
+      } else {
+        this.candidate = candidate;
+        this.since = time;
+        this.pendingSeparator = { activeMs: 0, lastTime: time, posture: candidate };
+      }
+      this.pendingSajdah = null;
     } else {
       if (candidate !== this.candidate) {
         this.candidate = candidate;
@@ -75,6 +97,11 @@ export class RakatCounter {
       if (!keepSajdahAcrossTransientJitter) {
         this.pendingSajdah = null;
       }
+      const keepSeparatorAcrossJitter = this.matMode && (this.phase === "between" || this.phase === "exit") &&
+        this.pendingSeparator && time - this.pendingSeparator.lastTime <= 400;
+      if (!keepSeparatorAcrossJitter) {
+        this.pendingSeparator = null;
+      }
     }
     if (candidate === "unknown") {
       const unknownTimeout = this.matMode ? Infinity : (this.adaptive ? 4000 : 1000);
@@ -83,13 +110,11 @@ export class RakatCounter {
       }
       return;
     }
-    const isMatSeparator = this.matMode &&
-      (this.phase === "between" || this.phase === "exit") &&
-      (candidate === "sitting" || candidate === "standing" || candidate === "released");
+    const isMatSeparator = isMatSepCandidate;
     const dwell = this.adaptive
       ? (posture === "sajdah"
           ? (evidence.source === "occlusion" ? 700 : 400)
-          : (isMatSeparator ? 450 : 200))
+          : (isMatSeparator ? 350 : 200))
       : 600;
     if (time - this.since < dwell || this.lastStable === candidate) return;
 
@@ -99,7 +124,7 @@ export class RakatCounter {
     const sajdah2InCooldown = this.adaptive &&
       this.phase === "secondSajdah" &&
       ((this.lastSajdahTime !== null && time - this.lastSajdahTime < (this.matMode ? 1200 : 600)) ||
-       (this.matMode && this.lastSeparatorTime !== null && time - this.lastSeparatorTime < 600));
+       (this.matMode && this.lastSeparatorTime !== null && time - this.lastSeparatorTime < 200));
     if (candidate === "sajdah" && (sajdah1InCooldown || sajdah2InCooldown)) {
       this.since = time;
       this.pendingSajdah = null;
@@ -108,6 +133,7 @@ export class RakatCounter {
 
     this.lastStable = candidate;
     this.pendingSajdah = null;
+    this.pendingSeparator = null;
 
     if (this.adaptive) {
       const cameraObserved = !evidence.source || evidence.source === "camera";
@@ -255,6 +281,7 @@ export class RakatCounter {
     this.observed = {};
     this.sources.clear();
     this.pendingSajdah = null;
+    this.pendingSeparator = null;
     this.paused = false;
     this.reason = "";
   }
@@ -458,7 +485,7 @@ export function classifyPose(points, calibration, context = {}) {
     if (up && up.head) {
       // Torso is upright if head is clearly above shoulders
       const torsoUpright = up.shoulder && up.head.y < up.shoulder.y - 0.04;
-      const uprightSittingSpan = up.shoulder && up.head.y < up.shoulder.y - 0.09;
+      const uprightSittingSpan = up.shoulder && up.head.y < up.shoulder.y - 0.065;
       const closeupFace = context.allowHeadCloseup && faceScale >= 0.35;
 
       const span = calibration.torsoSpan || 0.16;

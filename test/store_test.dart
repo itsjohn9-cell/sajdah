@@ -387,4 +387,22 @@ void main() {
       throwsFormatException,
     );
   });
+
+  test('darkTheme persists cleanly and defaults false on older v3 backups', () async {
+    final storage = MemoryStorage();
+    final store = SijdaStore(storage);
+    expect(store.darkTheme, isFalse);
+
+    await store.setDarkTheme(true);
+    expect(store.darkTheme, isTrue);
+
+    final restored = await SijdaStore.load(storage: storage);
+    expect(restored.darkTheme, isTrue);
+
+    final v3WithoutTheme = jsonDecode(storage.value!) as Map<String, dynamic>;
+    v3WithoutTheme.remove('darkTheme');
+    storage.value = jsonEncode(v3WithoutTheme);
+    final migrated = await SijdaStore.load(storage: storage);
+    expect(migrated.darkTheme, isFalse);
+  });
 }
