@@ -122,7 +122,7 @@ async function publish() {
     const releaseNotes = [
       {
         language: 'en-US',
-        text: `${versionName}: Night/Mosque dark theme, calm worship UI, English/Arabic/Urdu/Malay/Turkish localization, optional Android Hardware Light & Proximity (no-camera) mat mode, Tasbeeh Picture-in-Picture & vibration alerts (34·33·33), and full offline service-worker support. Automatic rakat estimates remain experimental; use manual counting when uncertain.`
+        text: `${versionName}: Offline Prayer Times (46 cities + custom coordinates, 7 calculation conventions, Standard/Hanafi Asr), working native & web Qibla Compass, Hijri Calendar with moon-sighting offset, streak-free Daily Prayer Log, local Android Prayer Reminders, Android Home-Screen Tasbeeh Widget, Night Theme, and 5-language RTL support.`
       }
     ];
 

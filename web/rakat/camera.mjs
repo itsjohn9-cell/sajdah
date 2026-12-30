@@ -183,6 +183,8 @@ const RAKAT_STRINGS = {
     undo: "Undo rakat",
     resume: "Restart rakat",
     reset: "New session",
+    sensorPlaceholder: "Hardware sensor-only mode active (camera off; counting from room light & proximity).",
+    cameraPlaceholder: "Camera off. Tap Start Camera below. In Flat on Mat mode, tracking starts immediately.",
   },
   ar: {
     heading: "سجدة · العداد التلقائي",
@@ -198,6 +200,8 @@ const RAKAT_STRINGS = {
     undo: "تراجع ركعة",
     resume: "إعادة الركعة",
     reset: "جلسة جديدة",
+    sensorPlaceholder: "وضع المستشعرات فقط نشط (الكاميرا متوقفة؛ العد عبر الإضاءة والقرب).",
+    cameraPlaceholder: "الكاميرا متوقفة. اضغط تشغيل الكاميرا بالأسفل.",
   },
   ur: {
     heading: "سجدہ · آٹومیٹک رکعت",
@@ -213,6 +217,8 @@ const RAKAT_STRINGS = {
     undo: "رکعت واپس لیں",
     resume: "رکعت دوبارہ شروع",
     reset: "نیا سیشن",
+    sensorPlaceholder: "صرف ہارڈویئر سینسر فعال ہیں (کیمرہ بند ہے)۔",
+    cameraPlaceholder: "کیمرہ بند ہے۔ نیچے کیمرہ شروع کریں دبائیں۔",
   },
   ms: {
     heading: "Sajdah · Rakaat Auto",
@@ -228,6 +234,8 @@ const RAKAT_STRINGS = {
     undo: "Batal rakaat",
     resume: "Mula semula rakaat",
     reset: "Sesi baharu",
+    sensorPlaceholder: "Mod sensor sahaja aktif (kamera dimatikan).",
+    cameraPlaceholder: "Kamera dimatikan. Ketik Mula kamera di bawah.",
   },
   tr: {
     heading: "Sajdah · Otomatik Rekat",
@@ -243,6 +251,8 @@ const RAKAT_STRINGS = {
     undo: "Rekatı geri al",
     resume: "Rekatı sıfırla",
     reset: "Yeni oturum",
+    sensorPlaceholder: "Yalnızca donanım sensörü modu etkin (kamera kapalı).",
+    cameraPlaceholder: "Kamera kapalı. Başlamak için aşağıya dokunun.",
   },
 };
 
@@ -911,9 +921,9 @@ function render() {
   video.hidden = !stream;
   $("camera-placeholder").hidden = Boolean(stream);
   if ($("camera-placeholder") && sensorOnlySession) {
-    $("camera-placeholder").textContent = "Hardware sensor-only mode active (camera off; counting from room light & proximity).";
+    $("camera-placeholder").textContent = RAKAT_STRINGS[currentLanguage].sensorPlaceholder;
   } else if ($("camera-placeholder") && !stream) {
-    $("camera-placeholder").textContent = "Camera off. Tap Start Camera below. In Flat on Mat mode, tracking starts immediately.";
+    $("camera-placeholder").textContent = RAKAT_STRINGS[currentLanguage].cameraPlaceholder;
   }
   const activeSensors = sensorOnlySession ? ["hardware light/proximity"] : ["camera"];
   if (typeof latestSensors.proximity === "boolean") activeSensors.push("proximity");

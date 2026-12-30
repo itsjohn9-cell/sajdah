@@ -43,7 +43,9 @@ class RakatCameraFactory(
     private val views: MutableSet<RakatCameraView>
 ) : PlatformViewFactory(StandardMessageCodec.INSTANCE) {
     override fun create(context: Context, viewId: Int, args: Any?): PlatformView {
-        val view = RakatCameraView(activity) { views.remove(it) }
+        val params = args as? Map<*, *>
+        val lang = (params?.get("language") as? String) ?: "en"
+        val view = RakatCameraView(activity, lang) { views.remove(it) }
         views.add(view)
         return view
     }
@@ -51,6 +53,7 @@ class RakatCameraFactory(
 
 class RakatCameraView(
     private val activity: MainActivity,
+    private val initialLanguage: String = "en",
     private val onDisposed: (RakatCameraView) -> Unit
 ) : PlatformView {
     companion object {
@@ -307,7 +310,8 @@ class RakatCameraView(
                 activity.runOnUiThread { activity.cancelCameraRequest(request) }
             }
         }
-        webView.loadUrl("$ORIGIN${PREFIX}web/rakat/index.html")
+        val safeLang = if (initialLanguage in setOf("en", "ar", "ur", "ms", "tr")) initialLanguage else "en"
+        webView.loadUrl("$ORIGIN${PREFIX}web/rakat/index.html#lang=$safeLang")
     }
 
     private fun errorResponse(code: Int, message: String) = WebResourceResponse(

@@ -16,6 +16,10 @@ Web app: [Open Sajdah](https://itsjohn9-cell.github.io/sajdah/)
   mode. Existing target-based records migrate to free counting without loss.
 - Multi-language UI support across **English, العربية (RTL), اردو (RTL), Bahasa Melayu, and Türkçe**,
   persisted locally alongside local JSON backup & restore.
+- Offline **Prayer Times & Qibla Compass**: astronomical prayer schedules for 46+ cities and custom
+  coordinates across 7 conventions (MWL, Makkah, Karachi, ISNA, Egypt, Tehran, Jafari), permissionless
+  native Android & Web compass heading stream, Hijri calendar with moon-sighting offset, streak-free
+  daily prayer log, local Android prayer reminders, and an Android home-screen Tasbeeh launcher widget.
 - Optional guided beeps after each stage (totals 34, 67, 100; enabled by
   default). Free-count beep settings: Off (default), Once at a chosen count,
   or Every chosen interval from 1 to 1,000,000. Settings persist locally.

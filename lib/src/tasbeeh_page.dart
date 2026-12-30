@@ -698,11 +698,12 @@ class _TasbeehPageState extends State<TasbeehPage> {
   }
 
   Future<void> _reset(BuildContext context) async {
+    final l10n = SijdaL10n(widget.store.language);
     final confirm =
         await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
-            title: const Text('Reset counter?'),
+            title: Text(l10n.t('resetCounterTitle')),
             content: Text(
               widget.store.mode == TasbeehMode.guided
                   ? 'This resets the guided tasbeeh back to the start.'
@@ -711,12 +712,12 @@ class _TasbeehPageState extends State<TasbeehPage> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context, false),
-                child: const Text('Cancel'),
+                child: Text(l10n.t('cancel')),
               ),
               FilledButton(
                 style: FilledButton.styleFrom(backgroundColor: sajdaEmerald),
                 onPressed: () => Navigator.pop(context, true),
-                child: const Text('Confirm'),
+                child: Text(l10n.t('confirm')),
               ),
             ],
           ),
@@ -752,8 +753,10 @@ class _BeepSettingsState extends State<_BeepSettings> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Beep & vibration settings'),
+  Widget build(BuildContext context) {
+    final l10n = SijdaL10n(widget.store.language);
+    return AlertDialog(
+    title: Text(l10n.t('beepSettingsTitle')),
     content: Form(
       key: _form,
       child: SingleChildScrollView(
@@ -825,7 +828,7 @@ class _BeepSettingsState extends State<_BeepSettings> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
+        child: Text(l10n.t('cancel')),
       ),
       FilledButton(
         style: FilledButton.styleFrom(backgroundColor: sajdaEmerald),
@@ -841,8 +844,9 @@ class _BeepSettingsState extends State<_BeepSettings> {
             ));
           }
         },
-        child: const Text('Save settings'),
+        child: Text(l10n.t('saveSettings')),
       ),
     ],
   );
+  }
 }

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'l10n.dart';
+import 'prayer_math.dart';
 
 const prayerNames = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
 
@@ -43,6 +44,40 @@ class SijdaStore extends ChangeNotifier {
   bool vibrationBeep = true;
   bool darkTheme = false;
   String language = 'en';
+  String prayerCityId = 'makkah';
+  double? customLatitude;
+  double? customLongitude;
+  double? customTimezoneHours;
+  String customLocationName = '';
+  String calcMethod = 'mwl';
+  int asrShadowFactor = 1;
+  bool use24Hour = false;
+  int hijriOffsetDays = 0;
+  bool prayerRemindersEnabled = false;
+  Map<String, List<String>> prayerLog = {};
+
+  static Map<String, List<String>> _decodePrayerLog(Object? raw) {
+    if (raw is! Map) return {};
+    final parsed = <String, List<String>>{};
+    final sortedKeys = raw.keys.whereType<String>().toList()..sort();
+    // Retain at most 60 most recent calendar days cleanly to keep prefs small.
+    final recentKeys = sortedKeys.length > 60
+        ? sortedKeys.sublist(sortedKeys.length - 60)
+        : sortedKeys;
+    for (final dayKey in recentKeys) {
+      final list = raw[dayKey];
+      if (list is List) {
+        final clean = list
+            .whereType<String>()
+            .where((p) => prayerNames.contains(p))
+            .toSet()
+            .toList()
+          ..sort();
+        if (clean.isNotEmpty) parsed[dayKey] = clean;
+      }
+    }
+    return parsed;
+  }
   FreeBeepMode freeBeepMode = FreeBeepMode.off;
   int freeBeepInterval = 100;
   int get activeCount => mode == TasbeehMode.guided ? guidedCount : tasbeeh;
@@ -106,6 +141,30 @@ class SijdaStore extends ChangeNotifier {
       store.vibrationBeep = (decoded['vibrationBeep'] as bool?) ?? true;
       store.darkTheme = (decoded['darkTheme'] as bool?) ?? false;
       store.language = (decoded['language'] as String?) ?? 'en';
+      store.prayerCityId = (decoded['prayerCityId'] as String?) ?? 'makkah';
+      store.calcMethod = (decoded['calcMethod'] as String?) ?? 'mwl';
+      store.asrShadowFactor =
+          decoded['asrShadowFactor'] == 2 ? 2 : 1;
+      store.use24Hour = (decoded['use24Hour'] as bool?) ?? false;
+      final rawOffset = decoded['hijriOffsetDays'];
+      store.hijriOffsetDays =
+          rawOffset is int && rawOffset >= -2 && rawOffset <= 2 ? rawOffset : 0;
+      store.prayerRemindersEnabled =
+          (decoded['prayerRemindersEnabled'] as bool?) ?? false;
+      store.prayerLog = _decodePrayerLog(decoded['prayerLog']);
+      final rawLat = decoded['customLatitude'];
+      final rawLon = decoded['customLongitude'];
+      final rawTz = decoded['customTimezoneHours'];
+      if (rawLat is num && rawLon is num && rawTz is num &&
+          rawLat >= -90 && rawLat <= 90 &&
+          rawLon >= -180 && rawLon <= 180 &&
+          rawTz >= -12 && rawTz <= 14) {
+        store.customLatitude = rawLat.toDouble();
+        store.customLongitude = rawLon.toDouble();
+        store.customTimezoneHours = rawTz.toDouble();
+        store.customLocationName =
+            (decoded['customLocationName'] as String?) ?? '';
+      }
       store.freeBeepMode = FreeBeepMode.values.byName(
         decoded['freeBeepMode'] as String,
       );
@@ -136,6 +195,17 @@ class SijdaStore extends ChangeNotifier {
       'vibrationBeep': vibrationBeep,
       'darkTheme': darkTheme,
       'language': language,
+      'prayerCityId': prayerCityId,
+      'customLatitude': customLatitude,
+      'customLongitude': customLongitude,
+      'customTimezoneHours': customTimezoneHours,
+      'customLocationName': customLocationName,
+      'calcMethod': calcMethod,
+      'asrShadowFactor': asrShadowFactor,
+      'use24Hour': use24Hour,
+      'hijriOffsetDays': hijriOffsetDays,
+      'prayerRemindersEnabled': prayerRemindersEnabled,
+      'prayerLog': prayerLog,
       'freeBeepMode': freeBeepMode.name,
       'freeBeepInterval': freeBeepInterval,
       'balances': _balances,
@@ -220,11 +290,71 @@ class SijdaStore extends ChangeNotifier {
       }
       newFreeBeepMode = FreeBeepMode.values.byName(rawFreeBeepMode);
       newInterval = number(decoded['freeBeepInterval'], 'beep interval');
-    }
-    if (newInterval < 1) {
-      throw const FormatException('Beep interval must be positive.');
-    }
+      if (newInterval < 1) {
+        throw const FormatException('Beep interval must be positive.');
+      }
+      final newCityId = (decoded['prayerCityId'] as String?) ?? 'makkah';
+      final newCalcMethod = (decoded['calcMethod'] as String?) ?? 'mwl';
+      final newAsrFactor = decoded['asrShadowFactor'] == 2 ? 2 : 1;
+      final newUse24Hour = (decoded['use24Hour'] as bool?) ?? false;
+      final rawOffset = decoded['hijriOffsetDays'];
+      final newHijriOffset =
+          rawOffset is int && rawOffset >= -2 && rawOffset <= 2 ? rawOffset : 0;
+      final newReminders =
+          (decoded['prayerRemindersEnabled'] as bool?) ?? false;
+      final newPrayerLog = _decodePrayerLog(decoded['prayerLog']);
+      final rawLat = decoded['customLatitude'];
+      final rawLon = decoded['customLongitude'];
+      final rawTz = decoded['customTimezoneHours'];
+      final hasCustom = rawLat is num &&
+          rawLon is num &&
+          rawTz is num &&
+          rawLat >= -90 &&
+          rawLat <= 90 &&
+          rawLon >= -180 &&
+          rawLon <= 180 &&
+          rawTz >= -12 &&
+          rawTz <= 14;
+      final newCustomLat = hasCustom ? rawLat.toDouble() : null;
+      final newCustomLon = hasCustom ? rawLon.toDouble() : null;
+      final newCustomTz = hasCustom ? rawTz.toDouble() : null;
+      final newCustomName =
+          hasCustom ? ((decoded['customLocationName'] as String?) ?? '') : '';
 
+      final balances = decoded['balances'];
+      if (balances is! Map<String, dynamic>) {
+        throw const FormatException('Invalid balances map in backup.');
+      }
+      final newBalances = <String, int>{};
+      for (final key in _balances.keys) {
+        newBalances[key] = number(balances[key], 'balance for $key');
+      }
+
+      return _save(
+        count: newTasbeeh,
+        newGuidedCount: newGuided,
+        newMode: newMode,
+        newGuidedBeep: newGuidedBeep,
+        newVibrationBeep: newVibrationBeep,
+        newDarkTheme: newDarkTheme,
+        newLanguage: newLanguage,
+        newPrayerCityId: newCityId,
+        clearCustomLocation: !hasCustom,
+        newCustomLat: newCustomLat,
+        newCustomLon: newCustomLon,
+        newCustomTz: newCustomTz,
+        newCustomLocationName: newCustomName,
+        newCalcMethod: newCalcMethod,
+        newAsrFactor: newAsrFactor,
+        newUse24Hour: newUse24Hour,
+        newHijriOffset: newHijriOffset,
+        newPrayerReminders: newReminders,
+        newPrayerLog: newPrayerLog,
+        newFreeBeepMode: newFreeBeepMode,
+        newInterval: newInterval,
+        balances: newBalances,
+      );
+    }
     final balances = decoded['balances'];
     if (balances is! Map<String, dynamic>) {
       throw const FormatException('Invalid balances map in backup.');
@@ -308,6 +438,96 @@ class SijdaStore extends ChangeNotifier {
     return _save(newLanguage: value);
   }
 
+  PrayerCity get resolvedLocation {
+    if (customLatitude != null &&
+        customLongitude != null &&
+        customTimezoneHours != null) {
+      return PrayerCity(
+        id: 'custom',
+        name: customLocationName.trim().isEmpty
+            ? 'Custom location'
+            : customLocationName.trim(),
+        country:
+            '${customLatitude!.toStringAsFixed(2)}°, ${customLongitude!.toStringAsFixed(2)}°',
+        latitude: customLatitude!,
+        longitude: customLongitude!,
+        timeZoneHours: customTimezoneHours!,
+      );
+    }
+    return findPrayerCity(prayerCityId);
+  }
+
+  Future<void> setPrayerSettings({
+    required String cityId,
+    double? lat,
+    double? lon,
+    double? tzHours,
+    String customName = '',
+    required String method,
+    required int shadowFactor,
+    required bool is24Hour,
+  }) {
+    if (lat != null && (lat < -90 || lat > 90)) {
+      throw ArgumentError('Latitude must be between -90 and 90.');
+    }
+    if (lon != null && (lon < -180 || lon > 180)) {
+      throw ArgumentError('Longitude must be between -180 and 180.');
+    }
+    if (tzHours != null && (tzHours < -12 || tzHours > 14)) {
+      throw ArgumentError('UTC offset must be between -12 and 14.');
+    }
+    final useCustom = lat != null && lon != null && tzHours != null;
+    return _save(
+      newPrayerCityId: cityId,
+      clearCustomLocation: !useCustom,
+      newCustomLat: useCustom ? lat : null,
+      newCustomLon: useCustom ? lon : null,
+      newCustomTz: useCustom ? tzHours : null,
+      newCustomLocationName: useCustom ? customName : '',
+      newCalcMethod: CalculationMethod.fromId(method).id,
+      newAsrFactor: shadowFactor == 2 ? 2 : 1,
+      newUse24Hour: is24Hour,
+    );
+  }
+
+  Future<void> setHijriOffsetDays(int offset) {
+    if (offset < -2 || offset > 2) {
+      throw ArgumentError('Hijri offset must be between -2 and 2 days.');
+    }
+    return _save(newHijriOffset: offset);
+  }
+
+  Future<void> setPrayerRemindersEnabled(bool enabled) =>
+      _save(newPrayerReminders: enabled);
+
+  bool isPrayerLogged(DateTime date, String prayerId) =>
+      prayerLog[formatDateKey(date)]?.contains(prayerId) ?? false;
+
+  int loggedCountForDate(DateTime date) =>
+      prayerLog[formatDateKey(date)]?.length ?? 0;
+
+  Future<void> togglePrayerLogged(DateTime date, String prayerId) {
+    if (!prayerNames.contains(prayerId)) {
+      throw ArgumentError('Unsupported prayer for log: $prayerId');
+    }
+    final key = formatDateKey(date);
+    final updated = Map<String, List<String>>.fromEntries(
+      prayerLog.entries.map((e) => MapEntry(e.key, List<String>.from(e.value))),
+    );
+    final items = updated[key] ?? <String>[];
+    if (items.contains(prayerId)) {
+      items.remove(prayerId);
+      if (items.isEmpty) {
+        updated.remove(key);
+      } else {
+        updated[key] = items;
+      }
+    } else {
+      updated[key] = [...items, prayerId];
+    }
+    return _save(newPrayerLog: _decodePrayerLog(updated));
+  }
+
   Future<void> setBalance(String name, int value) {
     if (!_balances.containsKey(name) || value < 0 || value > 1000000) {
       throw ArgumentError('Balance must be between 0 and 1,000,000.');
@@ -323,6 +543,18 @@ class SijdaStore extends ChangeNotifier {
     bool? newVibrationBeep,
     bool? newDarkTheme,
     String? newLanguage,
+    String? newPrayerCityId,
+    bool clearCustomLocation = false,
+    double? newCustomLat,
+    double? newCustomLon,
+    double? newCustomTz,
+    String? newCustomLocationName,
+    String? newCalcMethod,
+    int? newAsrFactor,
+    bool? newUse24Hour,
+    int? newHijriOffset,
+    bool? newPrayerReminders,
+    Map<String, List<String>>? newPrayerLog,
     FreeBeepMode? newFreeBeepMode,
     int? newInterval,
     Map<String, int>? balances,
@@ -337,6 +569,12 @@ class SijdaStore extends ChangeNotifier {
     saving = true;
     error = null;
     notifyListeners();
+    final nextCustomLat = clearCustomLocation ? null : (newCustomLat ?? customLatitude);
+    final nextCustomLon = clearCustomLocation ? null : (newCustomLon ?? customLongitude);
+    final nextCustomTz = clearCustomLocation ? null : (newCustomTz ?? customTimezoneHours);
+    final nextCustomName = clearCustomLocation
+        ? ''
+        : (newCustomLocationName ?? customLocationName);
     try {
       await _storage.write(
         jsonEncode({
@@ -348,6 +586,17 @@ class SijdaStore extends ChangeNotifier {
           'vibrationBeep': newVibrationBeep ?? vibrationBeep,
           'darkTheme': newDarkTheme ?? darkTheme,
           'language': newLanguage ?? language,
+          'prayerCityId': newPrayerCityId ?? prayerCityId,
+          'customLatitude': nextCustomLat,
+          'customLongitude': nextCustomLon,
+          'customTimezoneHours': nextCustomTz,
+          'customLocationName': nextCustomName,
+          'calcMethod': newCalcMethod ?? calcMethod,
+          'asrShadowFactor': newAsrFactor ?? asrShadowFactor,
+          'use24Hour': newUse24Hour ?? use24Hour,
+          'hijriOffsetDays': newHijriOffset ?? hijriOffsetDays,
+          'prayerRemindersEnabled': newPrayerReminders ?? prayerRemindersEnabled,
+          'prayerLog': newPrayerLog ?? prayerLog,
           'freeBeepMode': (newFreeBeepMode ?? freeBeepMode).name,
           'freeBeepInterval': newInterval ?? freeBeepInterval,
           'balances': balances ?? _balances,
@@ -360,6 +609,19 @@ class SijdaStore extends ChangeNotifier {
       vibrationBeep = newVibrationBeep ?? vibrationBeep;
       darkTheme = newDarkTheme ?? darkTheme;
       language = newLanguage ?? language;
+      prayerCityId = newPrayerCityId ?? prayerCityId;
+      customLatitude = nextCustomLat;
+      customLongitude = nextCustomLon;
+      customTimezoneHours = nextCustomTz;
+      customLocationName = nextCustomName;
+      calcMethod = newCalcMethod ?? calcMethod;
+      asrShadowFactor = newAsrFactor ?? asrShadowFactor;
+      use24Hour = newUse24Hour ?? use24Hour;
+      hijriOffsetDays = newHijriOffset ?? hijriOffsetDays;
+      prayerRemindersEnabled = newPrayerReminders ?? prayerRemindersEnabled;
+      if (newPrayerLog != null) {
+        prayerLog = newPrayerLog;
+      }
       freeBeepMode = newFreeBeepMode ?? freeBeepMode;
       freeBeepInterval = newInterval ?? freeBeepInterval;
       if (balances != null) {

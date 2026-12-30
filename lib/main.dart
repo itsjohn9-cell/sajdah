@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'src/app.dart';
+import 'src/compass_service.dart';
 import 'src/l10n.dart';
 import 'src/store.dart';
 import 'src/tasbeeh_page.dart';
@@ -18,6 +19,8 @@ class SijdaApp extends StatefulWidget {
     this.vibrateAlert,
     this.enterPip,
     this.initialPipMode = false,
+    this.compassStream,
+    this.prayerClock,
   });
 
   final SijdaStore? store;
@@ -25,6 +28,8 @@ class SijdaApp extends StatefulWidget {
   final VibrateAlertCallback? vibrateAlert;
   final Future<bool> Function()? enterPip;
   final bool initialPipMode;
+  final Stream<CompassSample>? compassStream;
+  final DateTime Function()? prayerClock;
 
   @override
   State<SijdaApp> createState() => _SijdaAppState();
@@ -211,6 +216,8 @@ class _SijdaAppState extends State<SijdaApp> {
                 vibrateAlert: widget.vibrateAlert,
                 enterPip: widget.enterPip,
                 initialPipMode: widget.initialPipMode,
+                compassStream: widget.compassStream,
+                prayerClock: widget.prayerClock,
               ),
             );
           },

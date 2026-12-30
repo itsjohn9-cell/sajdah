@@ -8,6 +8,9 @@ import 'l10n.dart';
 import 'tasbeeh_page.dart';
 import 'auto_rakat.dart';
 import 'system_bridge.dart';
+import 'compass_service.dart';
+import 'prayer_math.dart';
+import 'prayer_qibla_page.dart';
 
 class SijdaHome extends StatefulWidget {
   const SijdaHome({
@@ -17,12 +20,16 @@ class SijdaHome extends StatefulWidget {
     this.vibrateAlert,
     this.enterPip,
     this.initialPipMode = false,
+    this.compassStream,
+    this.prayerClock,
   });
   final SijdaStore store;
   final Future<void> Function()? playBeep;
   final VibrateAlertCallback? vibrateAlert;
   final Future<bool> Function()? enterPip;
   final bool initialPipMode;
+  final Stream<CompassSample>? compassStream;
+  final DateTime Function()? prayerClock;
 
   @override
   State<SijdaHome> createState() => _SijdaHomeState();
@@ -46,7 +53,7 @@ class _SijdaHomeState extends State<SijdaHome> {
         if (!mounted) return;
         setState(() {
           _inPipMode = inPip;
-          if (inPip) _tab = 2;
+          if (inPip) _tab = 3;
         });
       },
       onPipIncrement: () {
@@ -133,8 +140,8 @@ class _SijdaHomeState extends State<SijdaHome> {
   }
 
   Future<void> _enterTasbeehPip() async {
-    if (_tab != 2) {
-      setState(() => _tab = 2);
+    if (_tab != 3) {
+      setState(() => _tab = 3);
     }
     final entered = await (widget.enterPip ?? SystemBridge.enterPip)();
     if (!entered && mounted) {
@@ -254,10 +261,10 @@ class _SijdaHomeState extends State<SijdaHome> {
         return Scaffold(
           appBar: AppBar(
             title: Text(
-              _tab == 2 ? l10n.t('tasbeehTitle') : l10n.t('appTitle'),
+              _tab == 3 ? l10n.t('tasbeehTitle') : l10n.t('appTitle'),
             ),
             centerTitle: true,
-            leading: _tab == 2
+            leading: _tab == 3
                 ? IconButton(
                     tooltip: l10n.t('navHome'),
                     onPressed: () => setState(() => _tab = 0),
@@ -303,7 +310,7 @@ class _SijdaHomeState extends State<SijdaHome> {
                       : Icons.dark_mode_outlined,
                 ),
               ),
-              if (_tab == 2)
+              if (_tab == 3)
                 IconButton(
                   tooltip: l10n.t('pipTooltip'),
                   onPressed: _enterTasbeehPip,
@@ -336,7 +343,7 @@ class _SijdaHomeState extends State<SijdaHome> {
                         ],
                       ),
                     Expanded(
-                      child: _tab == 2
+                      child: _tab == 3
                           ? TasbeehPage(
                               store: store,
                               playBeep: widget.playBeep,
@@ -348,6 +355,11 @@ class _SijdaHomeState extends State<SijdaHome> {
                               child: switch (_tab) {
                                 0 => _home(store, l10n),
                                 1 => _rakatPage(l10n),
+                                2 => PrayerQiblaPage(
+                                  store: store,
+                                  compassStream: widget.compassStream,
+                                  clock: widget.prayerClock,
+                                ),
                                 _ => _qaza(store, l10n),
                               },
                             ),
@@ -368,6 +380,10 @@ class _SijdaHomeState extends State<SijdaHome> {
               NavigationDestination(
                 icon: const Icon(Icons.accessibility_new),
                 label: l10n.t('navRakat'),
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.explore_outlined),
+                label: l10n.t('navPrayer'),
               ),
               NavigationDestination(
                 icon: const Icon(Icons.touch_app_outlined),
@@ -547,9 +563,22 @@ class _SijdaHomeState extends State<SijdaHome> {
                 ),
               ),
               const SizedBox(height: 14),
-              Text(
-                l10n.t('noPressure'),
-                style: TextStyle(color: Colors.grey[600], fontSize: 13),
+              Builder(
+                builder: (context) {
+                  final now = (widget.prayerClock ?? DateTime.now)();
+                  final hijri = gregorianToHijri(
+                    now,
+                    dayOffset: store.hijriOffsetDays,
+                  );
+                  final logged = store.loggedCountForDate(now);
+                  final hijriStr = l10n.isRtl
+                      ? '${hijri.day} ${hijri.monthNameAr} ${hijri.year}'
+                      : '${hijri.day} ${hijri.monthNameEn} ${hijri.year} AH';
+                  return Text(
+                    '$hijriStr · ${l10n.t('todayPrayers')}: $logged / 5 · ${l10n.t('noPressure')}',
+                    style: TextStyle(color: Colors.grey[600], fontSize: 13),
+                  );
+                },
               ),
             ],
           ),
@@ -566,12 +595,20 @@ class _SijdaHomeState extends State<SijdaHome> {
           1,
         ),
         (
+          Icons.explore_outlined,
+          l10n.t('prayerQiblaTitle'),
+          l10n.t('homePrayerSub'),
+          const Color(0xFF0F4C3A),
+          const Color(0xFFE8F3EE),
+          2,
+        ),
+        (
           Icons.touch_app_outlined,
           l10n.t('homeTasbeehTitle'),
           l10n.t('homeTasbeehSub'),
           const Color(0xFF0F4C3A),
           const Color(0xFFE8F3EE),
-          2,
+          3,
         ),
         (
           Icons.checklist,
@@ -579,7 +616,7 @@ class _SijdaHomeState extends State<SijdaHome> {
           l10n.t('homeQazaSub'),
           const Color(0xFF135D49),
           const Color(0xFFE9F1EF),
-          3,
+          4,
         ),
       ])
         Card(
@@ -624,27 +661,21 @@ class _SijdaHomeState extends State<SijdaHome> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'General Guidance Across Traditions',
-                style: TextStyle(
+              Text(
+                l10n.t('doubtGuidanceHeading'),
+                style: const TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 14,
                   color: Color(0xFF0F4C3A),
                 ),
               ),
               const SizedBox(height: 8),
+              _tipRow(l10n.t('doubtCalmTitle'), l10n.t('doubtCalmBody')),
               _tipRow(
-                'Stay calm during doubt:',
-                'Pause mentally without breaking prayer; frequent doubts that occur regularly are generally disregarded.',
+                l10n.t('doubtTashahhudTitle'),
+                l10n.t('doubtTashahhudBody'),
               ),
-              _tipRow(
-                'Middle vs. Final Tashahhud:',
-                'Warm amber + double chime marks Rakat 2 (middle sitting in 3/4-rakat prayers) and final completion.',
-              ),
-              _tipRow(
-                'Following your school:',
-                'Specific rules for acting on certainty, compensatory prostrations, or extra rakats vary by school of jurisprudence—follow your tradition or ask a trusted scholar.',
-              ),
+              _tipRow(l10n.t('doubtSchoolTitle'), l10n.t('doubtSchoolBody')),
             ],
           ),
         ),
@@ -664,12 +695,10 @@ class _SijdaHomeState extends State<SijdaHome> {
         child: Padding(
           padding: EdgeInsets.all(18),
           child: Text(
-            'Prayer times and reminders\n'
-            'Qibla direction and daily prayer log\n'
-            'Adhkar, duas and Quran reader\n'
-            'Hijri calendar and Ramadan tools\n'
-            'Tasbeeh widgets and further rakat sensor testing\n'
-            'Later: zakat calculator, mosque finder and 99 Names',
+            'Optional offline Dhikr & Duas library\n'
+            'Zakat helper and mosque finder\n'
+            'Further real-phone sensor calibration\n'
+            'iOS companion build (when developer account is ready)',
             style: TextStyle(height: 1.8),
           ),
         ),
@@ -878,7 +907,7 @@ class _SijdaHomeState extends State<SijdaHome> {
                           TextButton.icon(
                             onPressed: () {
                               Navigator.of(routeContext).pop();
-                              setState(() => _tab = 2);
+                              setState(() => _tab = 3);
                             },
                             icon: const Icon(Icons.touch_app_outlined, size: 18),
                             label: const Text('Tasbeeh (34·33·33)'),
@@ -1165,7 +1194,7 @@ class _SijdaHomeState extends State<SijdaHome> {
         const SizedBox(height: 10),
         OutlinedButton.icon(
           key: const Key('continue-to-tasbeeh'),
-          onPressed: () => setState(() => _tab = 2),
+          onPressed: () => setState(() => _tab = 3),
           icon: const Icon(Icons.touch_app_outlined),
           label: Text(l10n.t('continueToTasbeeh')),
         ),
@@ -1185,7 +1214,7 @@ class _SijdaHomeState extends State<SijdaHome> {
             onPressed: (_rakat == 0 && _manualSajdahs == 0)
                 ? null
                 : () async {
-                    if (await _confirm('Reset this rakat session?') &&
+                    if (await _confirm(l10n.t('resetRakatConfirm')) &&
                         mounted) {
                       setState(() {
                         _rakat = 0;
@@ -1348,7 +1377,11 @@ class _SijdaHomeState extends State<SijdaHome> {
   Future<void> _editBalance(SijdaStore store, String name, int current) async {
     final value = await showDialog<int>(
       context: context,
-      builder: (context) => _BalanceDialog(name: name, current: current),
+      builder: (context) => _BalanceDialog(
+        name: name,
+        current: current,
+        l10n: SijdaL10n(store.language),
+      ),
     );
     if (value != null && mounted && !store.saving) {
       await store.setBalance(name, value);
@@ -1359,12 +1392,13 @@ class _SijdaHomeState extends State<SijdaHome> {
     BuildContext context,
     SijdaStore store,
   ) async {
+    final l10n = SijdaL10n(store.language);
     final jsonExport = store.exportJson();
     final importController = TextEditingController();
     await showDialog<void>(
       context: context,
       builder: (dialogCtx) => AlertDialog(
-        title: const Text('Backup & Restore'),
+        title: Text(l10n.t('backupTitle')),
         content: SizedBox(
           width: double.maxFinite,
           child: SingleChildScrollView(
@@ -1407,7 +1441,7 @@ class _SijdaHomeState extends State<SijdaHome> {
                     );
                   },
                   icon: const Icon(Icons.copy, size: 16),
-                  label: const Text('Copy backup to clipboard'),
+                  label: Text(l10n.t('copyBackupBtn')),
                 ),
                 const Divider(height: 32),
                 const Text(
@@ -1452,7 +1486,7 @@ class _SijdaHomeState extends State<SijdaHome> {
                     }
                   },
                   icon: const Icon(Icons.restore, size: 16),
-                  label: const Text('Restore from JSON'),
+                  label: Text(l10n.t('restoreBackupBtn')),
                 ),
               ],
             ),
@@ -1461,7 +1495,7 @@ class _SijdaHomeState extends State<SijdaHome> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogCtx),
-            child: const Text('Close'),
+            child: Text(l10n.t('close')),
           ),
         ],
       ),
@@ -1471,9 +1505,14 @@ class _SijdaHomeState extends State<SijdaHome> {
 }
 
 class _BalanceDialog extends StatefulWidget {
-  const _BalanceDialog({required this.name, required this.current});
+  const _BalanceDialog({
+    required this.name,
+    required this.current,
+    required this.l10n,
+  });
   final String name;
   final int current;
+  final SijdaL10n l10n;
 
   @override
   State<_BalanceDialog> createState() => _BalanceDialogState();
@@ -1491,14 +1530,16 @@ class _BalanceDialogState extends State<_BalanceDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text('${widget.name} remaining'),
+    title: Text('${widget.l10n.prayerName(widget.name)} ${widget.l10n.t('remaining')}'),
     content: Form(
       key: _formKey,
       child: TextFormField(
         controller: _controller,
         autofocus: true,
         keyboardType: TextInputType.number,
-        decoration: const InputDecoration(labelText: 'Remaining balance'),
+        decoration: InputDecoration(
+          labelText: widget.l10n.t('remainingBalance'),
+        ),
         validator: (text) {
           final number = int.tryParse(text?.trim() ?? '');
           if (number == null || number < 0 || number > 1000000) {
@@ -1511,7 +1552,7 @@ class _BalanceDialogState extends State<_BalanceDialog> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
+        child: Text(widget.l10n.t('cancel')),
       ),
       FilledButton(
         onPressed: () {
@@ -1519,7 +1560,7 @@ class _BalanceDialogState extends State<_BalanceDialog> {
             Navigator.pop(context, int.parse(_controller.text.trim()));
           }
         },
-        child: const Text('Save balance'),
+        child: Text(widget.l10n.t('saveBalance')),
       ),
     ],
   );

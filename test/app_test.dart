@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:sijda/main.dart';
+import 'package:sijda/src/compass_service.dart';
 import 'package:sijda/src/store.dart';
 
 import 'store_test.dart' show MemoryStorage;
@@ -289,7 +292,7 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pumpWidget(SijdaApp(store: SijdaStore(MemoryStorage())));
     await tester.pumpAndSettle();
-    for (final tab in ['Home', 'Rakat', 'Tasbeeh', 'Qaza']) {
+    for (final tab in ['Home', 'Rakat', 'Prayer', 'Tasbeeh', 'Qaza']) {
       await openTab(tester, tab);
       expect(tester.takeException(), isNull);
     }
@@ -518,6 +521,66 @@ void main() {
         Directionality.of(tester.element(find.text('Ana Sayfa'))),
         TextDirection.ltr,
       );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Prayer tab computes offline times, updates Qibla dial from compass stream, and saves city settings',
+    (tester) async {
+      final store = SijdaStore(MemoryStorage());
+      final compassController = StreamController<CompassSample>();
+      addTearDown(compassController.close);
+
+      await tester.pumpWidget(
+        SijdaApp(
+          store: store,
+          compassStream: compassController.stream,
+          prayerClock: () => DateTime(2026, 5, 10, 10, 0),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await openTab(tester, 'Prayer');
+      expect(find.text('Prayer Times & Qibla'), findsOneWidget);
+      expect(find.byKey(const Key('prayer-row-dhuhr')), findsOneWidget);
+      expect(find.byKey(const Key('qibla-compass-card')), findsOneWidget);
+
+      // Change city to Dubai via settings dialog
+      await tester.tap(find.byKey(const Key('prayer-settings-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Makkah, Saudi Arabia'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Dubai, UAE').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+
+      expect(store.prayerCityId, 'dubai');
+      expect(find.textContaining('258° (W)'), findsOneWidget);
+
+      // Emit live compass sample away from Qibla (~210° -> turn right toward 258°)
+      compassController.add(const CompassSample(headingDegrees: 210, accuracy: 3));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Turn right'), findsOneWidget);
+      expect(find.textContaining('Live compass active'), findsOneWidget);
+
+      // Emit aligned heading (258° -> Facing Qibla)
+      compassController.add(const CompassSample(headingDegrees: 258, accuracy: 3));
+      await tester.pumpAndSettle();
+      expect(find.text('Facing Qibla'), findsOneWidget);
+
+      // Verify Hijri date, Daily Prayer Log toggles, and Reminders switch
+      expect(find.byKey(const Key('hijri-date-label')), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('log-prayer-fajr')));
+      await tester.tap(find.byKey(const Key('log-prayer-fajr')));
+      await tester.pumpAndSettle();
+      expect(find.text("Today's prayers: 1 / 5"), findsOneWidget);
+
+      await tester.ensureVisible(find.byKey(const Key('prayer-reminders-switch')));
+      await tester.tap(find.byKey(const Key('prayer-reminders-switch')));
+      await tester.pumpAndSettle();
+      expect(store.prayerRemindersEnabled, isTrue);
       expect(tester.takeException(), isNull);
     },
   );

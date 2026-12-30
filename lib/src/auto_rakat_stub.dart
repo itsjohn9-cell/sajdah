@@ -9,10 +9,11 @@ class AutoRakat extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (defaultTargetPlatform == TargetPlatform.android) {
-      return const AndroidView(
+      return AndroidView(
         viewType: 'sijda/automatic-rakat',
         layoutDirection: TextDirection.ltr,
-        creationParamsCodec: StandardMessageCodec(),
+        creationParams: {'language': language},
+        creationParamsCodec: const StandardMessageCodec(),
       );
     }
     return const Card(

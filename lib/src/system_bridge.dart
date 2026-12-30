@@ -21,6 +21,18 @@ class SystemBridge {
     }
   }
 
+  static Future<bool> hasCompass() async {
+    if (!_isAndroid) return false;
+    try {
+      final result = await _channel.invokeMethod<bool>('hasCompass');
+      return result ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
   static Future<bool> enterPip({
     int aspectWidth = 4,
     int aspectHeight = 5,
@@ -83,6 +95,33 @@ class SystemBridge {
       });
     } on PlatformException {
       // Best effort only; never fail counter flows.
+    } on MissingPluginException {
+      // Expected in widget tests.
+    }
+  }
+
+  static Future<bool> schedulePrayerReminders(
+    List<Map<String, Object>> items,
+  ) async {
+    if (!_isAndroid) return false;
+    try {
+      final ok = await _channel.invokeMethod<bool>('schedulePrayerReminders', {
+        'items': items,
+      });
+      return ok ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  static Future<void> cancelPrayerReminders() async {
+    if (!_isAndroid) return;
+    try {
+      await _channel.invokeMethod<bool>('cancelPrayerReminders');
+    } on PlatformException {
+      // Best effort only.
     } on MissingPluginException {
       // Expected in widget tests.
     }

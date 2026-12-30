@@ -430,4 +430,77 @@ void main() {
     final migrated = await SijdaStore.load(storage: storage);
     expect(migrated.language, 'en');
   });
+
+  test('prayer settings persist cleanly, validate coordinates, and round-trip backup', () async {
+    final storage = MemoryStorage();
+    final store = SijdaStore(storage);
+    expect(store.prayerCityId, 'makkah');
+    expect(store.calcMethod, 'mwl');
+
+    await store.setPrayerSettings(
+      cityId: 'custom',
+      lat: 25.2048,
+      lon: 55.2708,
+      tzHours: 4.0,
+      customName: 'Dubai Office',
+      method: 'makkah',
+      shadowFactor: 2,
+      is24Hour: true,
+    );
+    expect(store.resolvedLocation.name, 'Dubai Office');
+    expect(store.asrShadowFactor, 2);
+    expect(store.use24Hour, isTrue);
+
+    final reloaded = await SijdaStore.load(storage: storage);
+    expect(reloaded.customLatitude, closeTo(25.2048, 0.0001));
+    expect(reloaded.calcMethod, 'makkah');
+
+    final fresh = SijdaStore(MemoryStorage());
+    expect(await fresh.importJson(reloaded.exportJson()), isTrue);
+    expect(fresh.resolvedLocation.name, 'Dubai Office');
+    expect(fresh.use24Hour, isTrue);
+
+    expect(
+      () => store.setPrayerSettings(
+        cityId: 'custom',
+        lat: 99,
+        lon: 0,
+        tzHours: 0,
+        method: 'mwl',
+        shadowFactor: 1,
+        is24Hour: false,
+      ),
+      throwsArgumentError,
+    );
+  });
+
+  test('daily prayer log, Hijri offset, and reminders toggle persist cleanly', () async {
+    final storage = MemoryStorage();
+    final store = SijdaStore(storage);
+    final day = DateTime(2026, 5, 10);
+
+    await store.togglePrayerLogged(day, 'Fajr');
+    await store.togglePrayerLogged(day, 'Asr');
+    await store.setHijriOffsetDays(-1);
+    await store.setPrayerRemindersEnabled(true);
+
+    expect(store.isPrayerLogged(day, 'Fajr'), isTrue);
+    expect(store.loggedCountForDate(day), 2);
+    expect(store.hijriOffsetDays, -1);
+    expect(store.prayerRemindersEnabled, isTrue);
+
+    final reloaded = await SijdaStore.load(storage: storage);
+    expect(reloaded.loggedCountForDate(day), 2);
+    expect(reloaded.hijriOffsetDays, -1);
+    expect(reloaded.prayerRemindersEnabled, isTrue);
+
+    await reloaded.togglePrayerLogged(day, 'Fajr');
+    expect(reloaded.loggedCountForDate(day), 1);
+
+    final fresh = SijdaStore(MemoryStorage());
+    expect(await fresh.importJson(reloaded.exportJson()), isTrue);
+    expect(fresh.loggedCountForDate(day), 1);
+    expect(fresh.hijriOffsetDays, -1);
+    expect(fresh.prayerRemindersEnabled, isTrue);
+  });
 }
