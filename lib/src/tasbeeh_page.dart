@@ -7,6 +7,7 @@ import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
 import 'store.dart';
+import 'l10n.dart';
 import 'beep_sound.dart';
 import 'system_bridge.dart';
 
@@ -231,6 +232,7 @@ class _TasbeehPageState extends State<TasbeehPage> {
   @override
   Widget build(BuildContext context) {
     final store = widget.store;
+    final l10n = SijdaL10n(store.language);
     final guided = store.mode == TasbeehMode.guided;
     final complete = guided && store.guidedComplete;
     final enabled = !store.saving && !complete;
@@ -270,20 +272,20 @@ class _TasbeehPageState extends State<TasbeehPage> {
                       ),
                     ),
                     showSelectedIcon: false,
-                    segments: const [
+                    segments: [
                       ButtonSegment(
                         value: TasbeehMode.guided,
                         label: Text(
-                          'Guided tasbeeh',
-                          style: TextStyle(fontWeight: FontWeight.w600),
+                          l10n.t('guidedTasbeeh'),
+                          style: const TextStyle(fontWeight: FontWeight.w600),
                           textAlign: TextAlign.center,
                         ),
                       ),
                       ButtonSegment(
                         value: TasbeehMode.free,
                         label: Text(
-                          'Free count',
-                          style: TextStyle(fontWeight: FontWeight.w600),
+                          l10n.t('freeCount'),
+                          style: const TextStyle(fontWeight: FontWeight.w600),
                           textAlign: TextAlign.center,
                         ),
                       ),
@@ -323,7 +325,9 @@ class _TasbeehPageState extends State<TasbeehPage> {
                           size: 18,
                         ),
                         label: Text(
-                          _isListening ? 'Listening...' : 'Voice mode',
+                          _isListening
+                              ? l10n.t('listening')
+                              : l10n.t('voiceMode'),
                           style: const TextStyle(
                             fontWeight: FontWeight.w600,
                             fontSize: 13,
@@ -346,9 +350,9 @@ class _TasbeehPageState extends State<TasbeehPage> {
                         ),
                         label: Text(
                           guided
-                              ? 'Stage beeps: ${store.guidedBeep ? 'on' : 'off'}'
+                              ? '${l10n.t('stageBeepsLabel')}: ${store.guidedBeep ? 'on' : 'off'}'
                               : switch (store.freeBeepMode) {
-                                  FreeBeepMode.off => 'Beep: off',
+                                  FreeBeepMode.off => l10n.t('beepOff'),
                                   FreeBeepMode.once =>
                                     'Beep at ${store.freeBeepInterval}',
                                   FreeBeepMode.every =>
@@ -501,10 +505,10 @@ class _TasbeehPageState extends State<TasbeehPage> {
                             const SizedBox(height: 20),
                             Text(
                               complete
-                                  ? 'Sequence complete'
+                                  ? l10n.t('sequenceComplete')
                                   : _isListening
-                                  ? 'Speak aloud or tap to count'
-                                  : 'Tap the screen to increase counter',
+                                  ? l10n.t('speakOrTap')
+                                  : l10n.t('tapToIncrease'),
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 color: _isListening
@@ -522,9 +526,11 @@ class _TasbeehPageState extends State<TasbeehPage> {
                             const SizedBox(height: 12),
                             Text(
                               guided
-                                  ? 'Tasbih of Sayyidah Fatimah al-Zahra (sa)\n'
-                                        '${store.dhikr} · ${store.stageCount}/${store.stageTarget} · ${store.guidedCount}/100 total'
-                                  : 'Free count · No session target',
+                                  ? (store.language == 'en'
+                                        ? 'Tasbih al-Zahra (34·33·33)\n'
+                                              '${store.dhikr} · ${store.stageCount}/${store.stageTarget} · ${store.guidedCount}/100 total'
+                                        : '${l10n.dhikrName(store.stageIndex)} · ${store.stageCount}/${store.stageTarget} · ${store.guidedCount}/100')
+                                  : l10n.t('freeCountTarget'),
                               textAlign: TextAlign.center,
                               style: TextStyle(color: textPrimary, height: 1.5),
                             ),
@@ -550,7 +556,7 @@ class _TasbeehPageState extends State<TasbeehPage> {
                               ? null
                               : store.undoTasbeeh,
                           icon: const Icon(Icons.remove_circle_outline),
-                          label: const Text('Minus 1'),
+                          label: Text(l10n.t('minus1')),
                         ),
                       ),
                       const SizedBox(width: 16),
@@ -571,16 +577,16 @@ class _TasbeehPageState extends State<TasbeehPage> {
                               ? null
                               : () => _reset(context),
                           icon: const Icon(Icons.restart_alt),
-                          label: const Text('Reset'),
+                          label: Text(l10n.t('reset')),
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 12),
-                  const Text(
-                    'Progress saved on this device. Each mode keeps its own count.',
+                  Text(
+                    l10n.t('progressSavedNote'),
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12, color: _ink),
+                    style: const TextStyle(fontSize: 12, color: _ink),
                   ),
                 ],
               ),

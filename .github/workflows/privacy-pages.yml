@@ -29,6 +29,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: "3.47.8"
           cache: true
       - name: Validate app and camera
         run: |
@@ -48,6 +49,7 @@ jobs:
       - name: Build complete web app
         run: |
           flutter build web --base-href /sajdah/
+          test -f build/web/offline_sw.js
           test -f build/web/rakat/sensors.mjs
           test -f build/web/vendor/mediapipe/pose_landmarker_lite.task
           test -f build/web/privacy.html

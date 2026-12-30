@@ -3,7 +3,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 class AutoRakat extends StatelessWidget {
-  const AutoRakat({super.key});
+  const AutoRakat({super.key, this.language = 'en'});
+  final String language;
 
   @override
   Widget build(BuildContext context) {

@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'l10n.dart';
+
 const prayerNames = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
 
 enum TasbeehMode { guided, free }
@@ -40,6 +42,7 @@ class SijdaStore extends ChangeNotifier {
   bool guidedBeep = true;
   bool vibrationBeep = true;
   bool darkTheme = false;
+  String language = 'en';
   FreeBeepMode freeBeepMode = FreeBeepMode.off;
   int freeBeepInterval = 100;
   int get activeCount => mode == TasbeehMode.guided ? guidedCount : tasbeeh;
@@ -91,6 +94,9 @@ class SijdaStore extends ChangeNotifier {
               decoded['vibrationBeep'] is! bool) ||
           (decoded.containsKey('darkTheme') &&
               decoded['darkTheme'] is! bool) ||
+          (decoded.containsKey('language') &&
+              (decoded['language'] is! String ||
+                  !supportedLanguages.contains(decoded['language']))) ||
           !FreeBeepMode.values.any(
             (mode) => mode.name == decoded['freeBeepMode'],
           )) {
@@ -99,6 +105,7 @@ class SijdaStore extends ChangeNotifier {
       store.guidedBeep = decoded['guidedBeep'] as bool;
       store.vibrationBeep = (decoded['vibrationBeep'] as bool?) ?? true;
       store.darkTheme = (decoded['darkTheme'] as bool?) ?? false;
+      store.language = (decoded['language'] as String?) ?? 'en';
       store.freeBeepMode = FreeBeepMode.values.byName(
         decoded['freeBeepMode'] as String,
       );
@@ -128,6 +135,7 @@ class SijdaStore extends ChangeNotifier {
       'guidedBeep': guidedBeep,
       'vibrationBeep': vibrationBeep,
       'darkTheme': darkTheme,
+      'language': language,
       'freeBeepMode': freeBeepMode.name,
       'freeBeepInterval': freeBeepInterval,
       'balances': _balances,
@@ -181,6 +189,7 @@ class SijdaStore extends ChangeNotifier {
     var newGuidedBeep = true;
     var newVibrationBeep = true;
     var newDarkTheme = false;
+    var newLanguage = 'en';
     var newFreeBeepMode = FreeBeepMode.off;
     var newInterval = 100;
     if (version == 3) {
@@ -195,9 +204,15 @@ class SijdaStore extends ChangeNotifier {
           decoded['darkTheme'] is! bool) {
         throw const FormatException('Invalid theme setting in backup.');
       }
+      if (decoded.containsKey('language') &&
+          (decoded['language'] is! String ||
+              !supportedLanguages.contains(decoded['language']))) {
+        throw const FormatException('Invalid language setting in backup.');
+      }
       newGuidedBeep = decoded['guidedBeep'] as bool;
       newVibrationBeep = (decoded['vibrationBeep'] as bool?) ?? true;
       newDarkTheme = (decoded['darkTheme'] as bool?) ?? false;
+      newLanguage = (decoded['language'] as String?) ?? 'en';
       final rawFreeBeepMode = decoded['freeBeepMode'];
       if (rawFreeBeepMode is! String ||
           !FreeBeepMode.values.any((mode) => mode.name == rawFreeBeepMode)) {
@@ -226,6 +241,7 @@ class SijdaStore extends ChangeNotifier {
       newGuidedBeep: newGuidedBeep,
       newVibrationBeep: newVibrationBeep,
       newDarkTheme: newDarkTheme,
+      newLanguage: newLanguage,
       newFreeBeepMode: newFreeBeepMode,
       newInterval: newInterval,
       balances: newBalances,
@@ -285,6 +301,13 @@ class SijdaStore extends ChangeNotifier {
 
   Future<void> setDarkTheme(bool value) => _save(newDarkTheme: value);
 
+  Future<void> setLanguage(String value) {
+    if (!supportedLanguages.contains(value)) {
+      throw ArgumentError('Unsupported language: $value');
+    }
+    return _save(newLanguage: value);
+  }
+
   Future<void> setBalance(String name, int value) {
     if (!_balances.containsKey(name) || value < 0 || value > 1000000) {
       throw ArgumentError('Balance must be between 0 and 1,000,000.');
@@ -299,6 +322,7 @@ class SijdaStore extends ChangeNotifier {
     bool? newGuidedBeep,
     bool? newVibrationBeep,
     bool? newDarkTheme,
+    String? newLanguage,
     FreeBeepMode? newFreeBeepMode,
     int? newInterval,
     Map<String, int>? balances,
@@ -323,6 +347,7 @@ class SijdaStore extends ChangeNotifier {
           'guidedBeep': newGuidedBeep ?? guidedBeep,
           'vibrationBeep': newVibrationBeep ?? vibrationBeep,
           'darkTheme': newDarkTheme ?? darkTheme,
+          'language': newLanguage ?? language,
           'freeBeepMode': (newFreeBeepMode ?? freeBeepMode).name,
           'freeBeepInterval': newInterval ?? freeBeepInterval,
           'balances': balances ?? _balances,
@@ -334,6 +359,7 @@ class SijdaStore extends ChangeNotifier {
       guidedBeep = newGuidedBeep ?? guidedBeep;
       vibrationBeep = newVibrationBeep ?? vibrationBeep;
       darkTheme = newDarkTheme ?? darkTheme;
+      language = newLanguage ?? language;
       freeBeepMode = newFreeBeepMode ?? freeBeepMode;
       freeBeepInterval = newInterval ?? freeBeepInterval;
       if (balances != null) {

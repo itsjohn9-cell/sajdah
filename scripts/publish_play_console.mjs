@@ -122,7 +122,7 @@ async function publish() {
     const releaseNotes = [
       {
         language: 'en-US',
-        text: `${versionName}: Easier access to counting feedback, with phone/app/browser details and bounded tracking diagnostics collected automatically. Diagnostics and report data are uploaded only when you consent for that report; no camera/video, images, raw body landmarks, location or audio are included. Experimental camera-required rakat estimates remain unverified on real phones; review estimates and use manual counting if uncertain.`
+        text: `${versionName}: Night/Mosque dark theme, calm worship UI, English/Arabic/Urdu/Malay/Turkish localization, optional Android Hardware Light & Proximity (no-camera) mat mode, Tasbeeh Picture-in-Picture & vibration alerts (34·33·33), and full offline service-worker support. Automatic rakat estimates remain experimental; use manual counting when uncertain.`
       }
     ];
 

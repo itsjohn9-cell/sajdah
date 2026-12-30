@@ -405,4 +405,29 @@ void main() {
     final migrated = await SijdaStore.load(storage: storage);
     expect(migrated.darkTheme, isFalse);
   });
+
+  test('language persists cleanly, exports/imports, and rejects invalid codes', () async {
+    final storage = MemoryStorage();
+    final store = SijdaStore(storage);
+    expect(store.language, 'en');
+
+    await store.setLanguage('ar');
+    expect(store.language, 'ar');
+
+    final restored = await SijdaStore.load(storage: storage);
+    expect(restored.language, 'ar');
+
+    final exported = restored.exportJson();
+    final fresh = SijdaStore(MemoryStorage());
+    expect(await fresh.importJson(exported), isTrue);
+    expect(fresh.language, 'ar');
+
+    expect(() => store.setLanguage('invalid'), throwsArgumentError);
+
+    final v3WithoutLang = jsonDecode(storage.value!) as Map<String, dynamic>;
+    v3WithoutLang.remove('language');
+    storage.value = jsonEncode(v3WithoutLang);
+    final migrated = await SijdaStore.load(storage: storage);
+    expect(migrated.language, 'en');
+  });
 }

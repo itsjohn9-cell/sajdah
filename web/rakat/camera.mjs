@@ -165,7 +165,116 @@ let nightTheme = false;
 let sensorOnlySession = false;
 let lastElapsedMs = 0;
 let userToggledScreenLight = false;
+let currentLanguage = "en";
 const PREFS_KEY = "sijda.rakat.prefs.v1";
+
+const RAKAT_STRINGS = {
+  en: {
+    heading: "Sajdah · Auto Rakat",
+    badge: "Experimental estimates",
+    startCamera: "Start camera",
+    startSensors: "Start sensors",
+    stop: "Stop",
+    doneReview: "Done / Report Issue",
+    focus: "Focus view",
+    focusExit: "Exit focus",
+    night: "Night theme",
+    day: "Day theme",
+    undo: "Undo rakat",
+    resume: "Restart rakat",
+    reset: "New session",
+  },
+  ar: {
+    heading: "سجدة · العداد التلقائي",
+    badge: "تقديرات تجريبية",
+    startCamera: "تشغيل الكاميرا",
+    startSensors: "تشغيل المستشعرات",
+    stop: "إيقاف",
+    doneReview: "إنهاء / إبلاغ",
+    focus: "وضع التركيز",
+    focusExit: "إنهاء التركيز",
+    night: "الوضع الليلي",
+    day: "الوضع النهاري",
+    undo: "تراجع ركعة",
+    resume: "إعادة الركعة",
+    reset: "جلسة جديدة",
+  },
+  ur: {
+    heading: "سجدہ · آٹومیٹک رکعت",
+    badge: "تجرباتی اندازے",
+    startCamera: "کیمرہ شروع کریں",
+    startSensors: "سینسر شروع کریں",
+    stop: "روکیں",
+    doneReview: "مکمل / رپورٹ",
+    focus: "فوکس موڈ",
+    focusExit: "فوکس بند کریں",
+    night: "نائٹ تھیم",
+    day: "ڈے تھیم",
+    undo: "رکعت واپس لیں",
+    resume: "رکعت دوبارہ شروع",
+    reset: "نیا سیشن",
+  },
+  ms: {
+    heading: "Sajdah · Rakaat Auto",
+    badge: "Anggaran eksperimen",
+    startCamera: "Mula kamera",
+    startSensors: "Mula sensor",
+    stop: "Henti",
+    doneReview: "Selesai / Lapor",
+    focus: "Paparan fokus",
+    focusExit: "Keluar fokus",
+    night: "Tema malam",
+    day: "Tema siang",
+    undo: "Batal rakaat",
+    resume: "Mula semula rakaat",
+    reset: "Sesi baharu",
+  },
+  tr: {
+    heading: "Sajdah · Otomatik Rekat",
+    badge: "Deneysel tahminler",
+    startCamera: "Kamerayı başlat",
+    startSensors: "Sensörleri başlat",
+    stop: "Durdur",
+    doneReview: "Tamamla / Bildir",
+    focus: "Odak görünümü",
+    focusExit: "Odaktan çık",
+    night: "Gece teması",
+    day: "Gündüz teması",
+    undo: "Rekatı geri al",
+    resume: "Rekatı sıfırla",
+    reset: "Yeni oturum",
+  },
+};
+
+function applyLanguage(lang) {
+  currentLanguage = Object.prototype.hasOwnProperty.call(RAKAT_STRINGS, lang) ? lang : "en";
+  if ($("lang-select") && $("lang-select").value !== currentLanguage) {
+    $("lang-select").value = currentLanguage;
+  }
+  const root = typeof document !== "undefined" ? document.documentElement : null;
+  if (root) {
+    root.lang = currentLanguage;
+    root.dir = currentLanguage === "ar" || currentLanguage === "ur" ? "rtl" : "ltr";
+  }
+  const dict = RAKAT_STRINGS[currentLanguage];
+  if (typeof document !== "undefined" && typeof document.querySelector === "function") {
+    const h1 = document.querySelector(".summary-top h1");
+    const badge = document.querySelector(".badge-warn");
+    if (h1) h1.textContent = dict.heading;
+    if (badge) badge.textContent = dict.badge;
+  }
+  if ($("stop")) $("stop").textContent = dict.stop;
+  if ($("done-review")) $("done-review").textContent = dict.doneReview;
+  if ($("focus-mode")) $("focus-mode").textContent = focusMode ? dict.focusExit : dict.focus;
+  if ($("night-theme")) $("night-theme").textContent = nightTheme ? dict.day : dict.night;
+  if ($("undo")) $("undo").textContent = dict.undo;
+  if ($("resume")) $("resume").textContent = dict.resume;
+  if ($("reset")) $("reset").textContent = dict.reset;
+  if ($("start") && !starting) {
+    const sensorMode = $("placement")?.value === "mat" && getMatEngineMode() === "sensors";
+    $("start").textContent = sensorMode ? dict.startSensors : dict.startCamera;
+  }
+}
 
 function isSessionRunning() {
   return Boolean(stream) || sensorOnlySession;
@@ -221,8 +330,17 @@ function loadPreferences() {
       if (typeof prefs.nightTheme === "boolean") {
         nightTheme = prefs.nightTheme;
       }
+      if (typeof prefs.language === "string" && Object.prototype.hasOwnProperty.call(RAKAT_STRINGS, prefs.language)) {
+        currentLanguage = prefs.language;
+      }
     }
   } catch {}
+  try {
+    const hash = typeof location !== "undefined" ? String(location.hash || "") : "";
+    const match = /lang=(en|ar|ur|ms|tr)\b/.exec(hash);
+    if (match) currentLanguage = match[1];
+  } catch {}
+  applyLanguage(currentLanguage);
 }
 
 function savePreferences() {
@@ -236,6 +354,7 @@ function savePreferences() {
       audioCues: audioCuesEnabled,
       autoScreenLight: getAutoScreenLight(),
       nightTheme,
+      language: currentLanguage,
     }));
   } catch {}
 }
@@ -891,11 +1010,15 @@ function render() {
     $("audio-cues").setAttribute("aria-pressed", String(audioCuesEnabled));
   }
   if ($("focus-mode")) {
-    $("focus-mode").textContent = focusMode ? "Exit focus" : "Focus view";
+    $("focus-mode").textContent = focusMode
+      ? RAKAT_STRINGS[currentLanguage].focusExit
+      : RAKAT_STRINGS[currentLanguage].focus;
     $("focus-mode").setAttribute("aria-pressed", String(focusMode));
   }
   if ($("night-theme")) {
-    $("night-theme").textContent = nightTheme ? "Day theme" : "Night theme";
+    $("night-theme").textContent = nightTheme
+      ? RAKAT_STRINGS[currentLanguage].day
+      : RAKAT_STRINGS[currentLanguage].night;
     $("night-theme").setAttribute("aria-pressed", String(nightTheme));
   }
   document.body?.classList?.toggle("focus-active", focusMode);
@@ -1383,6 +1506,7 @@ $("night-theme")?.addEventListener("click", () => {
 });
 $("placement")?.addEventListener("change", () => {
   savePreferences();
+  applyLanguage(currentLanguage);
   render();
 });
 $("sensitivity")?.addEventListener("change", () => {
@@ -1390,6 +1514,12 @@ $("sensitivity")?.addEventListener("change", () => {
   render();
 });
 $("mat-engine")?.addEventListener("change", () => {
+  savePreferences();
+  applyLanguage(currentLanguage);
+  render();
+});
+$("lang-select")?.addEventListener("change", () => {
+  applyLanguage($("lang-select").value);
   savePreferences();
   render();
 });

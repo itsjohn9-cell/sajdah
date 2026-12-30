@@ -486,4 +486,39 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'Language selector switches RTL Arabic and Turkish UI cleanly and persists',
+    (tester) async {
+      final store = SijdaStore(MemoryStorage());
+      await tester.pumpWidget(SijdaApp(store: store));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('language-toggle-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('العربية').last);
+      await tester.pumpAndSettle();
+
+      expect(store.language, 'ar');
+      expect(find.text('الرئيسية'), findsOneWidget);
+      expect(find.text('الركعات'), findsOneWidget);
+      expect(
+        Directionality.of(tester.element(find.text('الرئيسية'))),
+        TextDirection.rtl,
+      );
+
+      await tester.tap(find.byKey(const Key('language-toggle-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Türkçe').last);
+      await tester.pumpAndSettle();
+
+      expect(store.language, 'tr');
+      expect(find.text('Ana Sayfa'), findsOneWidget);
+      expect(
+        Directionality.of(tester.element(find.text('Ana Sayfa'))),
+        TextDirection.ltr,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

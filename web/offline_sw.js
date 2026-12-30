@@ -1,4 +1,4 @@
-const CACHE_NAME = "sajdah-offline-v1";
+const CACHE_NAME = "sajdah-offline-v2";
 const PRECACHE_PATHS = [
   "./",
   "index.html",

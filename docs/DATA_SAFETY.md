@@ -13,7 +13,7 @@ See the [privacy policy](../web/privacy.html).
 | Camera images and raw pose landmarks | Transient on-device processing; not saved or uploaded | Optional posture estimation; permission and explicit start |
 | Diagnostic camera video | Off by default; if explicitly enabled, kept in page memory until download or leaving; not uploaded | Optional local review |
 | Low-resolution lighting samples | On-device only; not saved/uploaded | Optional-camera preview warning |
-| Proximity, ambient light, accelerometer/gravity, orientation and gyroscope readings | Transient on-device processing during camera sessions; not saved or included in feedback | Optional prostration assistance, lighting guidance and detecting a moved phone; hardware/browser availability varies |
+| Proximity, ambient light, accelerometer/gravity, orientation and gyroscope readings | Transient on-device processing during tracking sessions (including optional Android no-camera Hardware Light & Proximity Mat mode); not saved or included in feedback | Optional prostration assistance, lighting guidance and detecting a moved phone; hardware/browser availability varies |
 | Microphone audio for voice tasbeeh | Captured only while the user starts voice counting; sent to the operating system/browser speech-recognition service; not recorded, saved or uploaded by Sajdah | Optional counting; provider processing may be on-device or remote under its own settings and terms |
 | Feedback count summaries, target, verdict, coarse posture timeline, tracker/calibration status, bounded camera/frame counters, available sensor names, screen dimensions, device/app/browser versions and diagnostic error summaries | Local copy; optionally sent to Firestore | App improvement; explicit consent for each upload; may reveal religious practices |
 | Placement, distance, lighting category, device/browser description, notes | Local copy; optionally sent to Firestore | Error investigation; avoid personal details in free text |
@@ -40,7 +40,8 @@ See the [privacy policy](../web/privacy.html).
 - Anonymous Auth records are not a user-facing login account. Verify how the
   current account-creation/deletion rules apply rather than asserting exemption.
 - Firestore rules validate feedback contents and ownership but do not rate-limit
-  write volume.
+  write volume. Enable Firebase App Check before promoting from closed testing to
+  public production.
 - There is no ad SDK, advertising ID usage, location or contacts permission,
   Sajdah-side microphone recording, or app analytics SDK in the current
   implementation. Voice tasbeeh does use the microphone while explicitly

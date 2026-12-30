@@ -4,6 +4,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'store.dart';
+import 'l10n.dart';
 import 'tasbeeh_page.dart';
 import 'auto_rakat.dart';
 import 'system_bridge.dart';
@@ -202,7 +203,7 @@ class _SijdaHomeState extends State<SijdaHome> {
             'device details and posture-transition logs to Firebase '
             'only with your consent; it never includes camera images. '
             'Clearing app/browser data removes your records; '
-            'backup and sync are not available yet.\n\n'
+            'local JSON backup and restore is available below; cloud sync is not enabled.\n\n'
             'This is a personal worship aid designed for standard Islamic prayer '
             'postures (Qiyam, Ruku, Sujud, Jalsah, and Tashahhud), not a '
             'religious ruling. Consult a qualified scholar of your tradition '
@@ -210,12 +211,14 @@ class _SijdaHomeState extends State<SijdaHome> {
           ),
           TextButton(
             onPressed: _openPrivacyPolicy,
-            child: const Text('Read full privacy policy'),
+            child: Text(SijdaL10n(widget.store.language).t('readPrivacy')),
           ),
           TextButton.icon(
             onPressed: () => _showBackupRestoreDialog(context, widget.store),
             icon: const Icon(Icons.backup_outlined),
-            label: const Text('Backup & restore data (JSON)'),
+            label: Text(
+              SijdaL10n(widget.store.language).t('backupRestoreBtn'),
+            ),
           ),
           const SelectableText('Privacy and deletion: fehmatics@gmail.com'),
         ],
@@ -235,6 +238,7 @@ class _SijdaHomeState extends State<SijdaHome> {
       listenable: widget.store,
       builder: (context, _) {
         final store = widget.store;
+        final l10n = SijdaL10n(store.language);
         if (_inPipMode) {
           return Scaffold(
             body: SafeArea(
@@ -249,21 +253,47 @@ class _SijdaHomeState extends State<SijdaHome> {
         }
         return Scaffold(
           appBar: AppBar(
-            title: Text(_tab == 2 ? 'Tasbeeh Counter' : 'Sajdah'),
+            title: Text(
+              _tab == 2 ? l10n.t('tasbeehTitle') : l10n.t('appTitle'),
+            ),
             centerTitle: true,
             leading: _tab == 2
                 ? IconButton(
-                    tooltip: 'Back to home',
+                    tooltip: l10n.t('navHome'),
                     onPressed: () => setState(() => _tab = 0),
                     icon: const Icon(Icons.arrow_back),
                   )
                 : null,
             actions: [
+              PopupMenuButton<String>(
+                key: const Key('language-toggle-button'),
+                tooltip: l10n.t('languageTooltip'),
+                enabled: !store.saving,
+                initialValue: store.language,
+                onSelected: store.setLanguage,
+                icon: const Icon(Icons.translate),
+                itemBuilder: (context) => [
+                  for (final code in supportedLanguages)
+                    PopupMenuItem<String>(
+                      value: code,
+                      child: Row(
+                        children: [
+                          if (code == store.language)
+                            const Icon(Icons.check, size: 16)
+                          else
+                            const SizedBox(width: 16),
+                          const SizedBox(width: 8),
+                          Text(languageLabels[code]!),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
               IconButton(
                 key: const Key('theme-toggle-button'),
                 tooltip: store.darkTheme
-                    ? 'Switch to Day theme'
-                    : 'Switch to Night / Mosque theme',
+                    ? l10n.t('dayThemeTooltip')
+                    : l10n.t('nightThemeTooltip'),
                 onPressed: store.saving
                     ? null
                     : () => store.setDarkTheme(!store.darkTheme),
@@ -275,12 +305,12 @@ class _SijdaHomeState extends State<SijdaHome> {
               ),
               if (_tab == 2)
                 IconButton(
-                  tooltip: 'Picture-in-Picture',
+                  tooltip: l10n.t('pipTooltip'),
                   onPressed: _enterTasbeehPip,
                   icon: const Icon(Icons.picture_in_picture_alt),
                 ),
               IconButton(
-                tooltip: 'About and privacy',
+                tooltip: l10n.t('aboutTooltip'),
                 onPressed: _showAboutDialog,
                 icon: const Icon(Icons.info_outline),
               ),
@@ -301,7 +331,7 @@ class _SijdaHomeState extends State<SijdaHome> {
                             onPressed: store.saving
                                 ? null
                                 : () => setState(() => _tab = 0),
-                            child: const Text('Home'),
+                            child: Text(l10n.t('navHome')),
                           ),
                         ],
                       ),
@@ -316,9 +346,9 @@ class _SijdaHomeState extends State<SijdaHome> {
                           : SingleChildScrollView(
                               padding: const EdgeInsets.all(20),
                               child: switch (_tab) {
-                                0 => _home(store),
-                                1 => _rakatPage(),
-                                _ => _qaza(store),
+                                0 => _home(store, l10n),
+                                1 => _rakatPage(l10n),
+                                _ => _qaza(store, l10n),
                               },
                             ),
                     ),
@@ -330,20 +360,23 @@ class _SijdaHomeState extends State<SijdaHome> {
           bottomNavigationBar: NavigationBar(
             selectedIndex: _tab,
             onDestinationSelected: (value) => setState(() => _tab = value),
-            destinations: const [
+            destinations: [
               NavigationDestination(
-                icon: Icon(Icons.home_outlined),
-                label: 'Home',
+                icon: const Icon(Icons.home_outlined),
+                label: l10n.t('navHome'),
               ),
               NavigationDestination(
-                icon: Icon(Icons.accessibility_new),
-                label: 'Rakat',
+                icon: const Icon(Icons.accessibility_new),
+                label: l10n.t('navRakat'),
               ),
               NavigationDestination(
-                icon: Icon(Icons.touch_app_outlined),
-                label: 'Tasbeeh',
+                icon: const Icon(Icons.touch_app_outlined),
+                label: l10n.t('navTasbeeh'),
               ),
-              NavigationDestination(icon: Icon(Icons.checklist), label: 'Qaza'),
+              NavigationDestination(
+                icon: const Icon(Icons.checklist),
+                label: l10n.t('navQaza'),
+              ),
             ],
           ),
         );
@@ -373,7 +406,7 @@ class _SijdaHomeState extends State<SijdaHome> {
     ),
   );
 
-  Widget _home(SijdaStore store) => Column(
+  Widget _home(SijdaStore store, SijdaL10n l10n) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Container(
@@ -407,10 +440,10 @@ class _SijdaHomeState extends State<SijdaHome> {
               ),
             ),
             const SizedBox(height: 12),
-            const Text(
-              'Small steps. Steady intention.',
+            Text(
+              l10n.t('heroTitle'),
               textAlign: TextAlign.center,
-              style: TextStyle(
+              style: const TextStyle(
                 color: Colors.white,
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
@@ -418,7 +451,7 @@ class _SijdaHomeState extends State<SijdaHome> {
             ),
             const SizedBox(height: 4),
             Text(
-              'Your personal worship space.',
+              l10n.t('heroSubtitle'),
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: Colors.white.withValues(alpha: 0.88),
@@ -447,7 +480,7 @@ class _SijdaHomeState extends State<SijdaHome> {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    'YOUR JOURNEY',
+                    l10n.t('journeyLabel'),
                     style: Theme.of(context).textTheme.labelLarge?.copyWith(
                       fontWeight: FontWeight.w700,
                       letterSpacing: 1.2,
@@ -479,7 +512,7 @@ class _SijdaHomeState extends State<SijdaHome> {
                             ),
                           ),
                           Text(
-                            'qaza prayers remaining',
+                            l10n.t('qazaPrayersRemaining'),
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ],
@@ -504,7 +537,7 @@ class _SijdaHomeState extends State<SijdaHome> {
                             ),
                           ),
                           Text(
-                            'qaza fasts remaining',
+                            l10n.t('qazaFastsRemaining'),
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ],
@@ -515,7 +548,7 @@ class _SijdaHomeState extends State<SijdaHome> {
               ),
               const SizedBox(height: 14),
               Text(
-                'Your pace. No streaks, no pressure.',
+                l10n.t('noPressure'),
                 style: TextStyle(color: Colors.grey[600], fontSize: 13),
               ),
             ],
@@ -526,24 +559,24 @@ class _SijdaHomeState extends State<SijdaHome> {
       for (final item in [
         (
           Icons.accessibility_new,
-          'Rakat counter',
-          'Experimental camera + manual',
+          l10n.t('homeRakatTitle'),
+          l10n.t('homeRakatSub'),
           const Color(0xFF0F4C3A),
           const Color(0xFFE8F3EE),
           1,
         ),
         (
           Icons.touch_app_outlined,
-          'Tasbeeh',
-          'A little remembrance',
+          l10n.t('homeTasbeehTitle'),
+          l10n.t('homeTasbeehSub'),
           const Color(0xFF0F4C3A),
           const Color(0xFFE8F3EE),
           2,
         ),
         (
           Icons.checklist,
-          'Qaza tracker',
-          'Keep track at your own pace',
+          l10n.t('homeQazaTitle'),
+          l10n.t('homeQazaSub'),
           const Color(0xFF135D49),
           const Color(0xFFE9F1EF),
           3,
@@ -571,16 +604,14 @@ class _SijdaHomeState extends State<SijdaHome> {
         ),
       const SizedBox(height: 24),
       Text(
-        'Prayer Focus & Doubt Tips',
+        l10n.t('doubtHeading'),
         style: Theme.of(context).textTheme.titleLarge?.copyWith(
           fontWeight: FontWeight.w700,
           color: const Color(0xFF0F4C3A),
         ),
       ),
       const SizedBox(height: 6),
-      const Text(
-        'General reminders for staying calm if a doubt arises during prayer (Salah).',
-      ),
+      Text(l10n.t('doubtSub')),
       const SizedBox(height: 10),
       Card(
         elevation: 0,
@@ -697,11 +728,11 @@ class _SijdaHomeState extends State<SijdaHome> {
     ),
   );
 
-  Widget _rakatPage() => Column(
+  Widget _rakatPage(SijdaL10n l10n) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       _heading(
-        'Rakat counter',
+        l10n.t('homeRakatTitle'),
         'Choose camera-assisted tracking or use the manual counter below.',
       ),
       Container(
@@ -782,17 +813,17 @@ class _SijdaHomeState extends State<SijdaHome> {
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: const [
+                      children: [
                         Text(
-                          'Hands-Free Camera Tracking',
-                          style: TextStyle(
+                          l10n.t('autoCardTitle'),
+                          style: const TextStyle(
                             fontWeight: FontWeight.w700,
                             fontSize: 16,
                           ),
                         ),
                         Text(
-                          'AI Pose & Proximity Detection',
-                          style: TextStyle(
+                          l10n.t('autoCardSub'),
+                          style: const TextStyle(
                             fontSize: 12,
                             color: Color(0xFFC5A059),
                             fontWeight: FontWeight.w600,
@@ -842,7 +873,7 @@ class _SijdaHomeState extends State<SijdaHome> {
                   MaterialPageRoute(
                     builder: (routeContext) => Scaffold(
                       appBar: AppBar(
-                        title: const Text('Automatic rakat'),
+                        title: Text(l10n.t('automaticRakatTitle')),
                         actions: [
                           TextButton.icon(
                             onPressed: () {
@@ -854,14 +885,16 @@ class _SijdaHomeState extends State<SijdaHome> {
                           ),
                         ],
                       ),
-                      body: const SafeArea(child: AutoRakat()),
+                      body: SafeArea(
+                        child: AutoRakat(language: widget.store.language),
+                      ),
                     ),
                   ),
                 ),
                 icon: const Icon(Icons.videocam_outlined),
-                label: const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 12),
-                  child: Text('Open automatic counter'),
+                label: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Text(l10n.t('openAutoCounter')),
                 ),
               ),
             ],
@@ -870,7 +903,7 @@ class _SijdaHomeState extends State<SijdaHome> {
       ),
       const SizedBox(height: 24),
       Text(
-        'Manual counter',
+        l10n.t('manualCounter'),
         style: Theme.of(context).textTheme.titleLarge?.copyWith(
           fontWeight: FontWeight.w700,
           color: const Color(0xFF0F4C3A),
@@ -897,7 +930,9 @@ class _SijdaHomeState extends State<SijdaHome> {
           ])
             ChoiceChip(
               label: Text(
-                prayer.$2 == 0 ? '${prayer.$1} (∞)' : '${prayer.$1} (${prayer.$2})',
+                prayer.$2 == 0
+                    ? '${l10n.prayerName(prayer.$1)} (∞)'
+                    : '${l10n.prayerName(prayer.$1)} (${prayer.$2})',
               ),
               selected: _selectedPrayer == prayer.$1 && _rakatTarget == prayer.$2,
               selectedColor: const Color(0xFFC5A059),
@@ -1054,10 +1089,10 @@ class _SijdaHomeState extends State<SijdaHome> {
         ),
       ),
       const SizedBox(height: 6),
-      const Text(
-        'Tap circle anywhere to count · Long-press to undo',
+      Text(
+        l10n.t('tapCircleHint'),
         textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 12, color: Color(0xFF5A6B63)),
+        style: const TextStyle(fontSize: 12, color: Color(0xFF5A6B63)),
       ),
       const SizedBox(height: 12),
       if (_rakatTarget > 0 && _rakatTarget <= 12)
@@ -1095,12 +1130,12 @@ class _SijdaHomeState extends State<SijdaHome> {
           ],
         ),
       if (_rakat == 2 && (_rakatTarget == 0 || _rakatTarget > 2))
-        const Padding(
-          padding: EdgeInsets.only(top: 10),
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
           child: Text(
-            'Rakat 2 completed · Middle Tashahhud',
+            l10n.t('middleTashahhud'),
             textAlign: TextAlign.center,
-            style: TextStyle(
+            style: const TextStyle(
               color: Color(0xFFB45309),
               fontWeight: FontWeight.w700,
             ),
@@ -1113,7 +1148,9 @@ class _SijdaHomeState extends State<SijdaHome> {
         label: Padding(
           padding: const EdgeInsets.all(16),
           child: Text(
-            _countBySajdah ? 'Record one sajdah' : 'Record one rakat',
+            _countBySajdah
+                ? l10n.t('recordSajdah')
+                : l10n.t('recordRakat'),
           ),
         ),
       ),
@@ -1130,7 +1167,7 @@ class _SijdaHomeState extends State<SijdaHome> {
           key: const Key('continue-to-tasbeeh'),
           onPressed: () => setState(() => _tab = 2),
           icon: const Icon(Icons.touch_app_outlined),
-          label: const Text('Continue to Tasbeeh (34·33·33)'),
+          label: Text(l10n.t('continueToTasbeeh')),
         ),
       ],
       const SizedBox(height: 12),
@@ -1140,7 +1177,9 @@ class _SijdaHomeState extends State<SijdaHome> {
           TextButton.icon(
             onPressed: (_rakat == 0 && _manualSajdahs == 0) ? null : _undoManualStep,
             icon: const Icon(Icons.undo),
-            label: Text(_countBySajdah ? 'Undo step' : 'Undo rakat'),
+            label: Text(
+              _countBySajdah ? l10n.t('undoStep') : l10n.t('undoRakat'),
+            ),
           ),
           TextButton.icon(
             onPressed: (_rakat == 0 && _manualSajdahs == 0)
@@ -1157,7 +1196,7 @@ class _SijdaHomeState extends State<SijdaHome> {
                     }
                   },
             icon: const Icon(Icons.refresh),
-            label: const Text('New session'),
+            label: Text(l10n.t('newSession')),
           ),
         ],
       ),
@@ -1170,10 +1209,10 @@ class _SijdaHomeState extends State<SijdaHome> {
     ],
   );
 
-  Widget _qaza(SijdaStore store) => Column(
+  Widget _qaza(SijdaStore store, SijdaL10n l10n) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _heading('Qada / Qaza tracker', 'One step at a time, at your own pace.'),
+      _heading(l10n.t('qazaHeading'), l10n.t('qazaSubtitle')),
       const Text(
         'Track your remaining missed (qada/qaza) prayers and fasts at your own pace. '
         'This tracker is an offline personal aid; consult a scholar of your tradition '
@@ -1192,10 +1231,10 @@ class _SijdaHomeState extends State<SijdaHome> {
                   spacing: 16,
                   children: [
                     Text(
-                      entry.key,
+                      l10n.prayerName(entry.key),
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
-                    Text('${entry.value} remaining'),
+                    Text('${entry.value} ${l10n.t('remaining')}'),
                   ],
                 ),
                 const SizedBox(height: 8),
@@ -1226,7 +1265,7 @@ class _SijdaHomeState extends State<SijdaHome> {
                               }
                             },
                       icon: const Icon(Icons.check),
-                      label: const Text('Made up one'),
+                      label: Text(l10n.t('madeUpOne')),
                     ),
                   ],
                 ),
@@ -1250,11 +1289,11 @@ class _SijdaHomeState extends State<SijdaHome> {
             Wrap(
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 8,
-              children: const [
-                Icon(Icons.insights, color: Color(0xFF0F4C3A), size: 20),
+              children: [
+                const Icon(Icons.insights, color: Color(0xFF0F4C3A), size: 20),
                 Text(
-                  'Completion Projection',
-                  style: TextStyle(
+                  l10n.t('completionProjection'),
+                  style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     color: Color(0xFF0F4C3A),
                     fontSize: 15,
@@ -1295,11 +1334,11 @@ class _SijdaHomeState extends State<SijdaHome> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
+              child: Text(SijdaL10n(widget.store.language).t('cancel')),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('Confirm'),
+              child: Text(SijdaL10n(widget.store.language).t('confirm')),
             ),
           ],
         ),

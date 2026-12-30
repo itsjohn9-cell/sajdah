@@ -26,11 +26,11 @@ or a correctly configured GitHub Pages site), verify it works signed out and
 on mobile without authentication, then enter that URL in Play Console.
 
 The app's About/privacy dialog and camera page link to
-https://itsjohn9-cell.github.io/sijda/privacy.html. The
-[Pages workflow](../.github/workflows/privacy-pages.yml) deploys only the policy,
-not the app, model or feedback data. Confirm the deployment works before
-shipping future builds. Version 2 includes the link; version 1 was removed
-from the release.
+https://itsjohn9-cell.github.io/sajdah/privacy.html (the legacy `/sijda/privacy.html`
+link is kept allowed in Android's WebView allowlist). The
+[Pages workflow](../.github/workflows/privacy-pages.yml) builds and deploys the complete
+Flutter web app, MediaPipe assets, offline service worker, and privacy policy.
+Confirm the workflow passes before promoting to production.
 
 The public policy at https://itsjohn9-cell.github.io/sijda/privacy.html was
 verified over HTTPS. Its URL was saved on Play Console's Privacy policy page;
@@ -92,7 +92,8 @@ build, and signed Android release AAB/APK builds.
 - Review anonymous authentication against Play's account/deletion questions;
   document the email deletion route and any additional required URL or flow.
 - Configure countries, review selected tester lists and confirm policy status.
-- Resolve feedback-abuse controls before wider/public use; anonymous Auth is
+- Refresh Play Store screenshots in [store/](../store/) to reflect the current UI (Night theme, Misbaha beads, PiP Tasbeeh, and multi-language views).
+- Enable Firebase App Check / resolve feedback-abuse controls before wider/public production use; anonymous Auth is
   not sufficient anti-abuse protection.
 - Review remaining development-tool dependency advisories.
 - Get explicit owner approval before review submission or rollout. No paid

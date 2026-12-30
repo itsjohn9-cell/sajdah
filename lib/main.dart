@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'src/app.dart';
+import 'src/l10n.dart';
 import 'src/store.dart';
 import 'src/tasbeeh_page.dart';
 
@@ -190,20 +191,29 @@ class _SijdaAppState extends State<SijdaApp> {
         final store = snapshot.data!;
         return ListenableBuilder(
           listenable: store,
-          builder: (context, _) => MaterialApp(
-            title: 'Sajdah',
-            debugShowCheckedModeBanner: false,
-            theme: lightTheme,
-            darkTheme: nightTheme,
-            themeMode: store.darkTheme ? ThemeMode.dark : ThemeMode.light,
-            home: SijdaHome(
-              store: store,
-              playBeep: widget.playBeep,
-              vibrateAlert: widget.vibrateAlert,
-              enterPip: widget.enterPip,
-              initialPipMode: widget.initialPipMode,
-            ),
-          ),
+          builder: (context, _) {
+            final l10n = SijdaL10n(store.language);
+            return MaterialApp(
+              title: l10n.t('appTitle'),
+              debugShowCheckedModeBanner: false,
+              theme: lightTheme,
+              darkTheme: nightTheme,
+              themeMode: store.darkTheme ? ThemeMode.dark : ThemeMode.light,
+              builder: (context, child) => Directionality(
+                textDirection: l10n.isRtl
+                    ? TextDirection.rtl
+                    : TextDirection.ltr,
+                child: child ?? const SizedBox.shrink(),
+              ),
+              home: SijdaHome(
+                store: store,
+                playBeep: widget.playBeep,
+                vibrateAlert: widget.vibrateAlert,
+                enterPip: widget.enterPip,
+                initialPipMode: widget.initialPipMode,
+              ),
+            );
+          },
         );
       },
     );

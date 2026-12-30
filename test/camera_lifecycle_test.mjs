@@ -61,6 +61,7 @@ async function harness({ pendingModel = false, pendingCamera = false, denied = f
   }
   const globalListeners = {};
   const document = {
+    documentElement: { lang: "en", dir: "ltr" },
     getElementById: element,
     createElement: tag => tag === "canvas" ? canvas : { textContent: "" },
     body: { classList: { toggle(name, enabled) { if (enabled) classes.add(name); else classes.delete(name); } } },
@@ -1017,4 +1018,23 @@ test("Night theme toggles and Hardware Sensor-Only engine tracks without camera 
 
   assert.equal(app.module.namespace.feedbackSnapshot().detectedRakat, 2);
   assert.equal(app.sensorRequests.at(-1), false);
+});
+
+test("Language selector translates Auto-Rakat UI, toggles RTL dir for Arabic/Urdu, and persists", async () => {
+  const app = await harness();
+  const root = app.document.documentElement;
+  assert.equal(root.dir, "ltr");
+
+  app.element("lang-select").value = "ar";
+  app.change("lang-select");
+  assert.equal(root.lang, "ar");
+  assert.equal(root.dir, "rtl");
+  assert.equal(app.element("start").textContent, "تشغيل الكاميرا");
+  assert.equal(app.element("stop").textContent, "إيقاف");
+
+  app.element("lang-select").value = "tr";
+  app.change("lang-select");
+  assert.equal(root.lang, "tr");
+  assert.equal(root.dir, "ltr");
+  assert.equal(app.element("start").textContent, "Kamerayı başlat");
 });

@@ -7,11 +7,15 @@ Web app: [Open Sajdah](https://itsjohn9-cell.github.io/sajdah/)
 ## Working now
 
 - Tasbeeh with guided 34 Allahu Akbar, 33 Alhamdulillah, 33 SubhanAllah
-  progression and independent free counting. Plum/orange header, pale circular
-  counter, Arabic dhikr, a large tap area, Minus 1 and confirmed reset.
+  progression and independent free counting. Calm emerald-and-gold UI with
+  optional **Night / Mosque** dark theme, Arabic dhikr, Picture-in-Picture mini
+  counter on Android, strong vibration alerts (works when volume is 0), optional
+  voice mode, Minus 1 and confirmed reset.
   Each mode persists separately, including the selected mode. Guided counting
   stops at 100; undo crosses stage boundaries. Reset affects only the active
   mode. Existing target-based records migrate to free counting without loss.
+- Multi-language UI support across **English, العربية (RTL), اردو (RTL), Bahasa Melayu, and Türkçe**,
+  persisted locally alongside local JSON backup & restore.
 - Optional guided beeps after each stage (totals 34, 67, 100; enabled by
   default). Free-count beep settings: Off (default), Once at a chosen count,
   or Every chosen interval from 1 to 1,000,000. Settings persist locally.
@@ -80,15 +84,14 @@ Android package identifier is `app.sijda.sijda`.
 
 ### Initial validation
 
-- `flutter analyze`: no issues.
-- `flutter test`: 23 model/widget tests covering persistence,
-  failure recovery, input validation, manual sessions and large-text layout.
-- `flutter build web`: successful.
-- Browser smoke check: tasbeeh counting and persistence across reload; desktop
-  and phone-sized layouts inspected.
-- 67 Node regression tests cover counting, pose inputs, async camera lifecycle,
-  low-light assistance, feedback validation and upload failures. Five Firestore emulator tests exercise
-  server authorization. See [detailed cases and device matrix](test/README.md).
+- **Initial / CI regression validation**:
+  - `flutter analyze --fatal-infos`: no issues.
+  - `flutter test`: 32+ model/widget tests covering persistence, failure recovery,
+    input validation, manual sessions, Night theme, localization, PiP, and large-text layout.
+  - `flutter build web --release --base-href /sajdah/`: includes `offline_sw.js` for offline PWA cold-start support.
+  - `npm test`: 151+ Node regression tests covering counting, Mat mode sensor fusion,
+    async camera lifecycle, low-light assistance, offline service worker, feedback validation, and upload failures.
+  - 5 Firestore emulator tests exercise server authorization (`npm run test:rules`). See [detailed cases and device matrix](test/README.md).
 - Camera state-machine/landmark tests use synthetic observations, not real
   prayers. Android debug/release APKs and signed release AAB compile; real-device camera
   accuracy and iOS builds are not validated.
@@ -326,31 +329,13 @@ The web build may fetch Flutter rendering assets on its initial load. Native
 counter flows do not need a connection; web offline cold-start support has not
 been implemented or verified.
 
-## Fiqh and Terminology Standard
+## Terminology & Muslim-Neutral Standard
 
-All Islamic terms, transliterations, spellings, and prayer movement definitions in **Sajdah** are standardized against the authoritative English translation of **Ayatullah al-Uzma Sayyid Ali al-Husayni al-Sistani's *Tawdih al-Masa'il* (*Islamic Laws*)** (see [sistani.org](https://www.sistani.org/english/book/48/)).
-
-For the full canonical term index, movement flow citations, and ruling references, see the [Islamic Terminology & Fiqh Reference Guide](docs/ISLAMIC_GLOSSARY.md).
+**Sajdah** uses universally recognized Islamic prayer posture terms (**Qiyam, Ruku', Qaumah, Sujud/Sajdah, Jalsah, and Tashahhud**) without sect-specific rulings or endorsements, designed as a quiet companion across traditions. Consult a qualified scholar of your tradition for jurisprudence questions.
 
 ## Delivery roadmap
 
-1. Validate manual flows on real Android/iOS devices; add export/restore and
-   stronger structured persistence before more substantial records accumulate.
-2. Validate and improve the experimental browser/Android rakat tracker before
-   claiming reliability. Test real lighting,
-   placement, clothing and device differences. Two detected sajdahs alone do
-   not establish a completed rakat.
-3. Add native tasbeeh widgets and accessible interaction options. Do not promise
-   screen-off button handling across platforms.
-4. Prayer times with explicit calculation conventions, location/manual-city
-   selection and tested time-zone handling; optional reminders and a prayer log.
-   No madhab settings are included in this initial version; calculation
-   differences must be explained before prayer times ship.
-5. Qibla with sensor capability checks and a map-based alternative; reviewed
-   adhkar/duas; a properly licensed and attributed Quran reader.
-6. Hijri calendar with date-variation notices and Ramadan tools. Later: zakat,
-   mosque finder and 99 Names with verified sources.
-
-English is the initial UI. Arabic/Urdu localization and right-to-left validation
-are planned, not implemented. Review religious content with qualified reviewers
-before publication. App-store/trademark availability for Sijda is not verified.
+1. Validate manual flows and Flat-on-Mat / Hardware-Sensor tracking on real Android devices; refresh Play Store screenshots before promoting from Closed (`alpha`) to Production.
+2. Expand iOS native camera WebView bridge and App Store signing once an Apple Developer account is available.
+3. Prayer times with explicit calculation conventions, location/manual-city selection and tested time-zone handling; optional reminders and a prayer log.
+4. Qibla with sensor capability checks and a map-based alternative; Hijri calendar and Ramadan tools. Later: zakat and mosque finder.

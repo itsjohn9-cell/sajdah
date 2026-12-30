@@ -6,6 +6,7 @@ import { readFile, access } from "node:fs/promises";
 test("web/index.html registers offline service worker and pubspec bundles offline assets", async () => {
   const indexHtml = await readFile(new URL("../web/index.html", import.meta.url), "utf8");
   assert.match(indexHtml, /navigator\.serviceWorker\.register\(['"]offline_sw\.js['"]\)/);
+  assert.doesNotMatch(indexHtml, /<script\b[^>]*\bsrc=["']https?:\/\//i);
 
   const pubspec = await readFile(new URL("../pubspec.yaml", import.meta.url), "utf8");
   for (const asset of [
@@ -62,7 +63,7 @@ test("offline_sw.js precaches local app assets and serves cached responses when 
     },
     caches: {
       async open() { return cache; },
-      async keys() { return ["sajdah-offline-v1"]; },
+      async keys() { return ["sajdah-offline-v1", "sajdah-offline-v2"]; },
       async delete() { return true; },
     },
     async fetch(req) {

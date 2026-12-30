@@ -4,7 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:web/web.dart' as web;
 
 class AutoRakat extends StatefulWidget {
-  const AutoRakat({super.key});
+  const AutoRakat({super.key, this.language = 'en'});
+  final String language;
 
   @override
   State<AutoRakat> createState() => _AutoRakatState();
@@ -30,7 +31,7 @@ class _AutoRakatState extends State<AutoRakat> {
       final frame = element as web.HTMLIFrameElement;
       _frame = frame;
       frame
-        ..src = Uri.base.resolve('rakat/index.html').toString()
+        ..src = '${Uri.base.resolve('rakat/index.html')}#lang=${widget.language}'
         ..title = 'Experimental automatic rakat and sajdah counter'
         ..allow = 'camera; fullscreen'
         ..style.border = '0'
